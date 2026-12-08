@@ -49,3 +49,21 @@ When adding an entry:
 6. Keep custom user commands separate from trusted built-in entries.
 
 The catalog is an index of launch targets, not a promise that every target is present on every Windows installation.
+
+
+## Direct Settings subpages
+
+Every published Settings URI is represented as its own searchable catalog item wherever Microsoft documents a distinct URI. Users do not need to navigate through a parent category first. For example:
+
+- Network & Internet: `ms-settings:network-status`
+- Advanced network settings: `ms-settings:network-advancedsettings`
+- Ethernet: `ms-settings:network-ethernet`
+- Wi-Fi: `ms-settings:network-wifi`
+- VPN: `ms-settings:network-vpn`
+- Proxy: `ms-settings:network-proxy`
+
+Some visible sections inside Settings do not have a dedicated URI. Microsoft's reference explicitly notes that Advanced display on Windows 11 is a subsection of Display rather than a separate URI page. In those cases Controlix can launch the closest published direct URI, but cannot claim to jump directly to an undocumented internal subsection.
+
+The catalog also includes parameterized routes (for example app-specific features and audio endpoint properties) as generic entries. A specific app package family name, camera symbolic link, audio endpoint ID or interface ID must be supplied to target an individual device or app. These values are machine-specific and are not hard-coded.
+
+The Microsoft URI reference was checked against the documentation updated 2026-11-02. It documents both current routes and legacy/deprecated routes; Controlix keeps compatibility caveats in each affected entry.
