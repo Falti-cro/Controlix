@@ -325,6 +325,16 @@ public partial class MainWindow : Window
             Background = Brushes.Transparent
         };
         container.Children.Add(launch);
+        container.Children.Add(new Border
+        {
+            BorderBrush = new SolidColorBrush(Color.FromRgb(59, 130, 246)),
+            BorderThickness = new Thickness(2),
+            CornerRadius = new CornerRadius(6),
+            Background = new SolidColorBrush(Color.FromArgb(24, 59, 130, 246)),
+            Visibility = Visibility.Collapsed,
+            IsHitTestVisible = false,
+            Tag = "DropHighlight"
+        });
         container.Children.Add(favoriteButton);
         favoriteButton.HorizontalAlignment = HorizontalAlignment.Right;
         favoriteButton.VerticalAlignment = VerticalAlignment.Top;
@@ -367,15 +377,23 @@ public partial class MainWindow : Window
     private static void FavoriteTile_DragOver(object sender, DragEventArgs e)
     {
         if (sender is FrameworkElement tile)
-            tile.Background = new SolidColorBrush(Color.FromRgb(219, 234, 254));
+        {
+            var highlight = (tile as Grid)?.Children.OfType<Border>().FirstOrDefault(x => Equals(x.Tag, "DropHighlight"));
+            if (highlight is not null)
+                highlight.Visibility = Visibility.Visible;
+        }
         e.Effects = e.Data.GetDataPresent(typeof(string)) ? DragDropEffects.Move : DragDropEffects.None;
         e.Handled = true;
     }
 
     private static void FavoriteTile_DragLeave(object sender, DragEventArgs e)
     {
-        if (sender is FrameworkElement tile)
-            tile.Background = Brushes.Transparent;
+        if (sender is Grid tile)
+        {
+            var highlight = tile.Children.OfType<Border>().FirstOrDefault(x => Equals(x.Tag, "DropHighlight"));
+            if (highlight is not null)
+                highlight.Visibility = Visibility.Collapsed;
+        }
     }
 
     private void FavoriteTile_Drop(object sender, DragEventArgs e)
@@ -391,8 +409,12 @@ public partial class MainWindow : Window
 
         _userSettings.FavoriteIds.RemoveAt(sourceIndex);
         _userSettings.FavoriteIds.Insert(targetIndex, sourceId);
-        if (sender is FrameworkElement targetTile)
-            targetTile.Background = Brushes.Transparent;
+        if (sender is Grid targetTile)
+        {
+            var highlight = targetTile.Children.OfType<Border>().FirstOrDefault(x => Equals(x.Tag, "DropHighlight"));
+            if (highlight is not null)
+                highlight.Visibility = Visibility.Collapsed;
+        }
         _userSettings.Save();
         RefreshView();
         e.Handled = true;
