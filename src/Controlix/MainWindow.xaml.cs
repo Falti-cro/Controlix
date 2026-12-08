@@ -543,15 +543,15 @@ public partial class MainWindow : Window
     {
         // ItemsControl treats UIElement items as their own containers.
         // FavoritesList contains Grid instances directly, so check the root first.
-        if (parent is T match)
-            return match;
+        if (parent is T rootMatch)
+            return rootMatch;
 
         var count = VisualTreeHelper.GetChildrenCount(parent);
         for (var i = 0; i < count; i++)
         {
             var child = VisualTreeHelper.GetChild(parent, i);
-            if (child is T match)
-                return match;
+            if (child is T childMatch)
+                return childMatch;
 
             var nested = FindVisualChild<T>(child);
             if (nested is not null)
