@@ -23,6 +23,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        LoadSidebarMascot();
         BuildCategories();
         RefreshView();
     }
@@ -206,11 +207,7 @@ public partial class MainWindow : Window
                 .Cast<SettingEntry>()
                 .ToList();
 
-            var homeItems = favorites.Select(x => CreateTile(x, true)).ToList();
-            var mascotPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Controlix-Mascot.png");
-            if (File.Exists(mascotPath))
-                homeItems.Add(CreateMascotTile(mascotPath));
-            FavoritesList.ItemsSource = homeItems;
+            FavoritesList.ItemsSource = favorites.Select(x => CreateTile(x, true)).ToList();
             FavoritesHeader.Visibility = Visibility.Visible;
             AllHeader.Visibility = Visibility.Collapsed;
             SettingsList.Visibility = Visibility.Collapsed;
@@ -239,33 +236,32 @@ public partial class MainWindow : Window
         StatusText.Text = $"{filtered.Count} destinations";
     }
 
-    private static UIElement CreateMascotTile(string imagePath)
+    private void LoadSidebarMascot()
     {
-        var bitmap = new BitmapImage();
-        bitmap.BeginInit();
-        bitmap.UriSource = new Uri(imagePath, UriKind.Absolute);
-        bitmap.CacheOption = BitmapCacheOption.OnLoad;
-        bitmap.EndInit();
-
-        var image = new Image
+        var mascotPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Controlix-Mascot.png");
+        if (!File.Exists(mascotPath))
         {
-            Source = bitmap,
-            Width = 254,
-            Height = 254,
-            Stretch = Stretch.UniformToFill
-        };
+            ControlixMascot.Visibility = Visibility.Collapsed;
+            return;
+        }
 
-        return new Border
+        try
         {
-            Width = 266,
-            Height = 266,
-            Margin = new Thickness(0),
-            CornerRadius = new CornerRadius(8),
-            ClipToBounds = true,
-            Background = Brushes.White,
-            Child = image,
-            ToolTip = "Controlix — your Windows administration companion"
-        };
+            var bitmap = new BitmapImage();
+            bitmap.BeginInit();
+            bitmap.UriSource = new Uri(mascotPath, UriKind.Absolute);
+            bitmap.CacheOption = BitmapCacheOption.OnLoad;
+            bitmap.CreateOptions = BitmapCreateOptions.PreservePixelFormat;
+            bitmap.EndInit();
+            bitmap.Freeze();
+
+            // Uniform preserves the source aspect ratio; PNG alpha remains transparent.
+            ControlixMascot.Source = bitmap;
+        }
+        catch
+        {
+            ControlixMascot.Visibility = Visibility.Collapsed;
+        }
     }
 
     private UIElement CreateTile(SettingEntry entry, bool favoriteView)
