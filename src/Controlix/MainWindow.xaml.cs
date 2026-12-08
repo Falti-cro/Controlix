@@ -1,6 +1,9 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Controlix.Models;
 using Controlix.Services;
 
@@ -10,10 +13,12 @@ public partial class MainWindow : Window
 {
     private readonly UserSettings _userSettings = UserSettings.Load();
     private string? _selectedCategory;
+    private Point _dragStartPoint;
 
     private static readonly Brush IconBlue = new SolidColorBrush(Color.FromRgb(37, 99, 235));
     private static readonly Brush TextDark = new SolidColorBrush(Color.FromRgb(23, 32, 51));
     private static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(100, 116, 139));
+    private static readonly Brush FavoriteYellow = new SolidColorBrush(Color.FromRgb(245, 181, 35));
 
     public MainWindow()
     {
@@ -62,52 +67,97 @@ public partial class MainWindow : Window
 
     private static string CategoryGlyph(string category) => category switch
     {
-        "Accounts" => "\uE77B",
-        "Administration" => "\uE713",
-        "Apps" => "\uE71D",
-        "Devices" => "\uE7F4",
-        "Files & folders" => "\uE8B7",
-        "Hardware" => "\uE950",
-        "Network" => "\uE968",
-        "Privacy" => "\uE72E",
-        "Security" => "\uE72E",
-        "System" => "\uE770",
-        _ => "\uE10F"
+        "Accessibility" => "\\uE776",
+        "Accounts" => "\\uE77B",
+        "Administration" => "\\uE713",
+        "Apps" => "\\uE71D",
+        "Devices" => "\\uE7F4",
+        "Files & folders" => "\\uE8B7",
+        "Gaming" => "\\uE7FC",
+        "Hardware" => "\\uE950",
+        "Network" => "\\uE968",
+        "Personalization" => "\\uE771",
+        "Privacy" => "\\uE72E",
+        "Security" => "\\uE72E",
+        "Search" => "\\uE721",
+        "Sound" => "\\uE767",
+        "System" => "\\uE770",
+        "Time & language" => "\\uE787",
+        "Update & recovery" => "\\uE72C",
+        _ => "\\uE10F"
     };
+
+    // Custom per-destination PNGs can be added as Assets/Icons/<entry-id>.png.
+    // The existing glyph remains the fallback until a bespoke icon is supplied.
+    private static UIElement CreateEntryIcon(SettingEntry entry)
+    {
+        var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Icons", $"{entry.Id}.png");
+        if (File.Exists(iconPath))
+        {
+            try
+            {
+                var image = new BitmapImage();
+                image.BeginInit();
+                image.UriSource = new Uri(iconPath, UriKind.Absolute);
+                image.CacheOption = BitmapCacheOption.OnLoad;
+                image.EndInit();
+                return new Image
+                {
+                    Source = image,
+                    Width = 28,
+                    Height = 28,
+                    Stretch = Stretch.Uniform
+                };
+            }
+            catch
+            {
+                // A missing or invalid custom asset falls back to the built-in glyph.
+            }
+        }
+
+        return new TextBlock
+        {
+            Text = EntryGlyph(entry),
+            FontFamily = new FontFamily("Segoe MDL2 Assets"),
+            FontSize = 25,
+            Foreground = IconBlue,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+    }
 
     private static string EntryGlyph(SettingEntry entry) => entry.Id switch
     {
-        "display" => "\uE7F4",
-        "sound" or "sound-classic" => "\uE767",
-        "notifications" => "\uE7F4",
-        "power" => "\uEBA5",
-        "storage" or "disk-management" => "\uEDA2",
-        "about" or "system-information" => "\uE946",
-        "bluetooth" => "\uE702",
-        "printers" => "\uE749",
-        "mouse" or "mouse-classic" => "\uE962",
-        "keyboard" => "\uE765",
-        "network" or "wifi" or "network-connections" => "\uE968",
-        "vpn" or "proxy" => "\uE774",
-        "apps" or "startup" or "default-apps" => "\uE71D",
-        "accounts" or "signin" => "\uE77B",
-        "privacy" => "\uE72E",
-        "windows-security" => "\uE83D",
-        "control-panel" => "\uE713",
-        "programs" => "\uE74C",
-        "date-time" => "\uE787",
-        "region" => "\uE909",
-        "system-properties" => "\uE770",
-        "device-manager" => "\uE950",
-        "services" => "\uE90F",
-        "event-viewer" => "\uE9D9",
-        "task-scheduler" => "\uE823",
-        "computer-management" => "\uE7F4",
-        "registry-editor" => "\uE943",
-        "resource-monitor" => "\uE9D9",
-        "task-manager" => "\uE9D9",
-        "startup-folder" or "common-startup" or "sendto" => "\uE8B7",
-        "fonts" => "\uE8D2",
+        "display" or "display-advanced" => "\\uE7F4",
+        "sound" or "sound-classic" or "sound-devices" => "\\uE767",
+        "notifications" => "\\uE7F4",
+        "power" or "power-classic" => "\\uEBA5",
+        "storage" or "disk-management" or "disks-volumes" => "\\uEDA2",
+        "about" or "system-information" => "\\uE946",
+        "bluetooth" => "\\uE702",
+        "printers" => "\\uE749",
+        "mouse" or "mouse-classic" => "\\uE962",
+        "keyboard" => "\\uE765",
+        "network" or "network-status" or "wifi" or "network-connections" or "network-advanced" => "\\uE968",
+        "vpn" or "proxy" => "\\uE774",
+        "apps" or "startup" or "default-apps" => "\\uE71D",
+        "accounts" or "signin" => "\\uE77B",
+        "privacy" => "\\uE72E",
+        "windows-security" => "\\uE83D",
+        "control-panel" => "\\uE713",
+        "programs" => "\\uE74C",
+        "date-time" => "\\uE787",
+        "region" => "\\uE909",
+        "system-properties" => "\\uE770",
+        "device-manager" => "\\uE950",
+        "services" => "\\uE90F",
+        "event-viewer" => "\\uE9D9",
+        "task-scheduler" => "\\uE823",
+        "computer-management" => "\\uE7F4",
+        "registry-editor" => "\\uE943",
+        "resource-monitor" or "task-manager" => "\\uE9D9",
+        "startup-folder" or "common-startup" or "sendto" => "\\uE8B7",
+        "fonts" => "\\uE8D2",
         _ => CategoryGlyph(entry.Category)
     };
 
@@ -143,9 +193,11 @@ public partial class MainWindow : Window
 
         if (isHome)
         {
-            var favorites = SettingsCatalog.All
-                .Where(x => _userSettings.FavoriteIds.Contains(x.Id))
-                .OrderBy(x => x.Name).ToList();
+            var favorites = _userSettings.FavoriteIds
+                .Select(id => SettingsCatalog.All.FirstOrDefault(x => x.Id == id))
+                .Where(x => x is not null)
+                .Cast<SettingEntry>()
+                .ToList();
 
             FavoritesList.ItemsSource = favorites.Select(x => CreateTile(x, true)).ToList();
             FavoritesHeader.Visibility = Visibility.Visible;
@@ -179,15 +231,7 @@ public partial class MainWindow : Window
     private UIElement CreateTile(SettingEntry entry, bool favoriteView)
     {
         var isFavorite = _userSettings.FavoriteIds.Contains(entry.Id);
-        var icon = new TextBlock
-        {
-            Text = EntryGlyph(entry),
-            FontFamily = new FontFamily("Segoe MDL2 Assets"),
-            FontSize = 25,
-            Foreground = IconBlue,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center
-        };
+        var icon = CreateEntryIcon(entry);
         var iconPlate = new Border
         {
             Width = 44,
@@ -195,17 +239,24 @@ public partial class MainWindow : Window
             CornerRadius = new CornerRadius(10),
             Background = new SolidColorBrush(Color.FromRgb(239, 246, 255)),
             Child = icon,
-            Margin = new Thickness(0, 0, 12, 0)
+            Margin = new Thickness(0, 0, 12, 0),
+            VerticalAlignment = VerticalAlignment.Center
         };
 
-        var textPanel = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var textPanel = new StackPanel
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            MinWidth = 0
+        };
         textPanel.Children.Add(new TextBlock
         {
             Text = entry.Name,
             FontWeight = FontWeights.SemiBold,
             FontSize = 14,
             Foreground = TextDark,
-            TextWrapping = TextWrapping.Wrap
+            TextWrapping = TextWrapping.Wrap,
+            MaxHeight = 38,
+            TextTrimming = TextTrimming.CharacterEllipsis
         });
         textPanel.Children.Add(new TextBlock
         {
@@ -213,6 +264,8 @@ public partial class MainWindow : Window
             FontSize = 11,
             Foreground = Muted,
             TextWrapping = TextWrapping.Wrap,
+            MaxHeight = 32,
+            TextTrimming = TextTrimming.CharacterEllipsis,
             Margin = new Thickness(0, 5, 0, 0)
         });
         textPanel.Children.Add(new TextBlock
@@ -227,44 +280,101 @@ public partial class MainWindow : Window
         var launch = new Button
         {
             Content = body,
-            Width = 205,
-            Height = 112,
-            Margin = new Thickness(0, 0, 12, 12),
-            Padding = new Thickness(12),
+            Width = 238,
+            Height = 124,
+            Padding = new Thickness(12, 12, 38, 12),
             Background = Brushes.White,
             HorizontalContentAlignment = HorizontalAlignment.Left,
             VerticalContentAlignment = VerticalAlignment.Center,
-            ToolTip = $"Open {entry.Name}\n{entry.Command}"
+            BorderBrush = new SolidColorBrush(Color.FromRgb(226, 232, 240)),
+            BorderThickness = new Thickness(1),
+            ToolTip = $"Open {entry.Name}\\n{entry.Command}"
         };
         launch.Click += (_, _) => LaunchEntry(entry);
 
-        var overflow = new Button
+        var favoriteButton = new Button
         {
-            Content = "···",
-            FontSize = 16,
-            FontWeight = FontWeights.Bold,
-            Width = 26,
-            Height = 24,
+            Content = new TextBlock
+            {
+                Text = "★",
+                FontSize = 15,
+                FontWeight = FontWeights.Bold,
+                Foreground = isFavorite ? FavoriteYellow : Brushes.White,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            },
+            Width = 27,
+            Height = 27,
             Padding = new Thickness(0),
-            Background = Brushes.Transparent,
-            Foreground = Muted,
-            ToolTip = "More options"
+            Background = isFavorite
+                ? new SolidColorBrush(Color.FromRgb(255, 247, 220))
+                : new SolidColorBrush(Color.FromRgb(100, 116, 139)),
+            ToolTip = isFavorite ? "Remove from favorites" : "Add to favorites",
+            BorderThickness = new Thickness(0)
         };
-        var menu = new ContextMenu();
-        var favoriteItem = new MenuItem { Header = isFavorite ? "Remove from favorites" : "Add to favorites" };
-        favoriteItem.Click += (_, _) => ToggleFavorite(entry);
-        var openItem = new MenuItem { Header = "Open" };
-        openItem.Click += (_, _) => LaunchEntry(entry);
-        menu.Items.Add(openItem);
-        menu.Items.Add(favoriteItem);
-        overflow.Click += (_, _) => menu.IsOpen = true;
+        favoriteButton.Click += (_, _) => ToggleFavorite(entry);
 
-        var container = new Grid { Width = 217, Height = 124 };
+        var container = new Grid { Width = 250, Height = 136, Tag = entry.Id };
         container.Children.Add(launch);
-        container.Children.Add(overflow);
-        overflow.HorizontalAlignment = HorizontalAlignment.Right;
-        overflow.VerticalAlignment = VerticalAlignment.Top;
+        container.Children.Add(favoriteButton);
+        favoriteButton.HorizontalAlignment = HorizontalAlignment.Right;
+        favoriteButton.VerticalAlignment = VerticalAlignment.Top;
+        favoriteButton.Margin = new Thickness(0, 5, 7, 0);
+
+        if (favoriteView)
+        {
+            container.AllowDrop = true;
+            container.PreviewMouseLeftButtonDown += FavoriteTile_MouseLeftButtonDown;
+            container.PreviewMouseMove += FavoriteTile_MouseMove;
+            container.DragOver += FavoriteTile_DragOver;
+            container.Drop += FavoriteTile_Drop;
+            container.ToolTip = "Drag to rearrange favorites";
+        }
+
         return container;
+    }
+
+    private void FavoriteTile_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _dragStartPoint = e.GetPosition(null);
+    }
+
+    private void FavoriteTile_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed || sender is not FrameworkElement tile ||
+            tile.Tag is not string entryId)
+            return;
+
+        var current = e.GetPosition(null);
+        if (Math.Abs(current.X - _dragStartPoint.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(current.Y - _dragStartPoint.Y) < SystemParameters.MinimumVerticalDragDistance)
+            return;
+
+        DragDrop.DoDragDrop(tile, entryId, DragDropEffects.Move);
+    }
+
+    private static void FavoriteTile_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(typeof(string)) ? DragDropEffects.Move : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void FavoriteTile_Drop(object sender, DragEventArgs e)
+    {
+        if (sender is not FrameworkElement target || target.Tag is not string targetId ||
+            !e.Data.GetDataPresent(typeof(string)) || e.Data.GetData(typeof(string)) is not string sourceId ||
+            sourceId == targetId)
+            return;
+
+        var sourceIndex = _userSettings.FavoriteIds.IndexOf(sourceId);
+        var targetIndex = _userSettings.FavoriteIds.IndexOf(targetId);
+        if (sourceIndex < 0 || targetIndex < 0) return;
+
+        _userSettings.FavoriteIds.RemoveAt(sourceIndex);
+        _userSettings.FavoriteIds.Insert(targetIndex, sourceId);
+        _userSettings.Save();
+        RefreshView();
+        e.Handled = true;
     }
 
     private void ToggleFavorite(SettingEntry entry)
@@ -285,7 +395,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             MessageBox.Show(this,
-                $"Windows could not open '{entry.Name}'.\n\nCommand: {entry.Command}\n\n{ex.Message}",
+                $"Windows could not open '{entry.Name}'.\\n\\nCommand: {entry.Command}\\n\\n{ex.Message}",
                 "Controlix – Launch failed", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
