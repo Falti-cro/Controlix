@@ -67,3 +67,14 @@ Some visible sections inside Settings do not have a dedicated URI. Microsoft's r
 The catalog also includes parameterized routes (for example app-specific features and audio endpoint properties) as generic entries. A specific app package family name, camera symbolic link, audio endpoint ID or interface ID must be supplied to target an individual device or app. These values are machine-specific and are not hard-coded.
 
 The Microsoft URI reference was checked against the documentation updated 2026-11-02. It documents both current routes and legacy/deprecated routes; Controlix keeps compatibility caveats in each affected entry.
+
+
+## Per-destination icon assets
+
+Each destination has an independent icon asset slot. Add a transparent PNG named exactly after its catalog ID:
+
+`src/Controlix/Assets/Icons/<destination-id>.png`
+
+Recommended artwork: square canvas, transparent background, centered symbol, 64×64 or 128×128 pixels. Controlix loads the matching image when present and falls back to its built-in glyph when it is absent or invalid. The project copies icon assets to build and publish output automatically.
+
+This allows the catalog to move from generic category glyphs to individually designed icons incrementally, without changing the tile layout or launcher logic. No custom icon pack is included yet; the asset pipeline is ready for it.
