@@ -78,3 +78,8 @@ Each destination has an independent icon asset slot. Add a transparent PNG named
 Recommended artwork: square canvas, transparent background, centered symbol, 64×64 or 128×128 pixels. Controlix loads the matching image when present and falls back to its built-in glyph when it is absent or invalid. The project copies icon assets to build and publish output automatically.
 
 This allows the catalog to move from generic category glyphs to individually designed icons incrementally, without changing the tile layout or launcher logic. No custom icon pack is included yet; the asset pipeline is ready for it.
+
+
+## Home screen mascot artwork
+
+The mascot illustration is stored at repository-level `Assets/Controlix-Mascot.png`. The WPF project links it into the published application's `Assets` folder, and the favorites home screen loads it as a dedicated mascot tile.
