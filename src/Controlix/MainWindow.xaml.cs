@@ -309,7 +309,7 @@ public partial class MainWindow : Window
             FontSize = 14,
             Foreground = TextDark,
             TextWrapping = TextWrapping.Wrap,
-            MaxHeight = 38,
+            MaxHeight = 36,
             TextTrimming = TextTrimming.CharacterEllipsis
         });
         textPanel.Children.Add(new TextBlock
@@ -318,17 +318,17 @@ public partial class MainWindow : Window
             FontSize = 11,
             Foreground = Muted,
             TextWrapping = TextWrapping.Wrap,
-            MaxHeight = 32,
+            MaxHeight = 24,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            Margin = new Thickness(0, 5, 0, 0)
+            Margin = new Thickness(0, 4, 0, 0)
         });
         textPanel.Children.Add(new Border
         {
             Background = new SolidColorBrush(Color.FromRgb(239, 246, 255)),
             CornerRadius = new CornerRadius(4),
-            Padding = new Thickness(6, 2, 6, 2),
+            Padding = new Thickness(5, 1, 5, 1),
             HorizontalAlignment = HorizontalAlignment.Left,
-            Margin = new Thickness(0, 6, 0, 0),
+            Margin = new Thickness(0, 4, 0, 0),
             Child = new TextBlock
             {
                 Text = EntryTypeLabel(entry.Kind),
@@ -342,7 +342,7 @@ public partial class MainWindow : Window
             Text = entry.Category,
             FontSize = 10,
             Foreground = IconBlue,
-            Margin = new Thickness(0, 7, 0, 0)
+            Margin = new Thickness(0, 4, 0, 0)
         });
 
         var body = new StackPanel { Orientation = Orientation.Horizontal, Children = { iconPlate, textPanel } };
@@ -572,8 +572,8 @@ public partial class MainWindow : Window
         {
             FavoritesList.UpdateLayout();
             var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
-            var neighborDuration = TimeSpan.FromMilliseconds(260);
-            var movingDuration = TimeSpan.FromMilliseconds(300);
+            var neighborDuration = TimeSpan.FromMilliseconds(420);
+            var movingDuration = TimeSpan.FromMilliseconds(520);
 
             foreach (var tile in _favoriteTiles.OfType<FrameworkElement>())
             {
@@ -619,6 +619,15 @@ public partial class MainWindow : Window
                     BeginTime = delay,
                     Duration = duration,
                     EasingFunction = easing
+                };
+
+                moveY.Completed += (_, _) =>
+                {
+                    // Release the animation clocks and temporary transform after
+                    // the glide, leaving the tile at its normal layout position.
+                    transform.BeginAnimation(TranslateTransform.XProperty, null);
+                    transform.BeginAnimation(TranslateTransform.YProperty, null);
+                    tile.RenderTransform = Transform.Identity;
                 };
 
                 transform.BeginAnimation(TranslateTransform.XProperty, moveX);
