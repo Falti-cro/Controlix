@@ -206,7 +206,11 @@ public partial class MainWindow : Window
                 .Cast<SettingEntry>()
                 .ToList();
 
-            FavoritesList.ItemsSource = favorites.Select(x => CreateTile(x, true)).ToList();
+            var homeItems = favorites.Select(x => CreateTile(x, true)).ToList();
+            var mascotPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Controlix-Mascot.webp");
+            if (File.Exists(mascotPath))
+                homeItems.Add(CreateMascotTile(mascotPath));
+            FavoritesList.ItemsSource = homeItems;
             FavoritesHeader.Visibility = Visibility.Visible;
             AllHeader.Visibility = Visibility.Collapsed;
             SettingsList.Visibility = Visibility.Collapsed;
@@ -233,6 +237,35 @@ public partial class MainWindow : Window
         AllHeader.Text = string.IsNullOrWhiteSpace(query) ? "SETTINGS" : $"SEARCH RESULTS ({filtered.Count})";
         SettingsList.ItemsSource = filtered.Select(x => CreateTile(x, false)).ToList();
         StatusText.Text = $"{filtered.Count} destinations";
+    }
+
+    private static UIElement CreateMascotTile(string imagePath)
+    {
+        var bitmap = new BitmapImage();
+        bitmap.BeginInit();
+        bitmap.UriSource = new Uri(imagePath, UriKind.Absolute);
+        bitmap.CacheOption = BitmapCacheOption.OnLoad;
+        bitmap.EndInit();
+
+        var image = new Image
+        {
+            Source = bitmap,
+            Width = 254,
+            Height = 254,
+            Stretch = Stretch.UniformToFill
+        };
+
+        return new Border
+        {
+            Width = 266,
+            Height = 266,
+            Margin = new Thickness(0),
+            CornerRadius = new CornerRadius(8),
+            ClipToBounds = true,
+            Background = Brushes.White,
+            Child = image,
+            ToolTip = "Controlix — your Windows administration companion"
+        };
     }
 
     private UIElement CreateTile(SettingEntry entry, bool favoriteView)
