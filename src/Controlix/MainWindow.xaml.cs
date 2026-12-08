@@ -1,4 +1,5 @@
 using System.IO;
+using System.Diagnostics;
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
@@ -18,6 +19,12 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<UIElement> _favoriteTiles = new();
     private string? _selectedCategory;
     private Point _dragStartPoint;
+    private Point _dragGrabOffset;
+    private Grid? _dragSourceTile;
+    private FavoriteTileAdorner? _favoriteTileAdorner;
+    private AdornerLayer? _favoriteAdornerLayer;
+    private DispatcherTimer? _favoriteAnimationTimer;
+    private readonly List<(FrameworkElement Tile, TranslateTransform Transform)> _activeFavoriteTransforms = new();
 
     private static readonly Brush IconBlue = new SolidColorBrush(Color.FromRgb(37, 99, 235));
     private static readonly Brush TextDark = new SolidColorBrush(Color.FromRgb(23, 32, 51));
@@ -132,6 +139,16 @@ public partial class MainWindow : Window
         };
     }
 
+    private static string EntryTypeLabel(string kind) => kind switch
+    {
+        "URI" => "SETTINGS",
+        "CPL" => "CLASSIC",
+        "MSC" => "CONSOLE",
+        "Shell" => "SHELL",
+        "EXE" => "UTILITY",
+        _ => "COMMAND"
+    };
+
     private static string EntryGlyph(SettingEntry entry) => entry.Id switch
     {
         "display" or "display-advanced" => "\uE7F4",
@@ -182,7 +199,7 @@ public partial class MainWindow : Window
     private void HomeButton_Click(object sender, RoutedEventArgs e)
     {
         _selectedCategory = null;
-        PageTitle.Text = "Your Windows, at a glance";
+        PageTitle.Text = "Windows. Under Control.";
         PageSubtitle.Text = "The settings you use most, all in one place.";
         SearchBox.Clear();
         RefreshView();
@@ -299,7 +316,7 @@ public partial class MainWindow : Window
             FontSize = 14,
             Foreground = TextDark,
             TextWrapping = TextWrapping.Wrap,
-            MaxHeight = 38,
+            MaxHeight = 36,
             TextTrimming = TextTrimming.CharacterEllipsis
         });
         textPanel.Children.Add(new TextBlock
@@ -308,16 +325,31 @@ public partial class MainWindow : Window
             FontSize = 11,
             Foreground = Muted,
             TextWrapping = TextWrapping.Wrap,
-            MaxHeight = 32,
+            MaxHeight = 24,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            Margin = new Thickness(0, 5, 0, 0)
+            Margin = new Thickness(0, 4, 0, 0)
+        });
+        textPanel.Children.Add(new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(239, 246, 255)),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(5, 1, 5, 1),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 4, 0, 0),
+            Child = new TextBlock
+            {
+                Text = EntryTypeLabel(entry.Kind),
+                FontSize = 9,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(Color.FromRgb(37, 99, 235))
+            }
         });
         textPanel.Children.Add(new TextBlock
         {
             Text = entry.Category,
             FontSize = 10,
             Foreground = IconBlue,
-            Margin = new Thickness(0, 7, 0, 0)
+            Margin = new Thickness(0, 4, 0, 0)
         });
 
         var body = new StackPanel { Orientation = Orientation.Horizontal, Children = { iconPlate, textPanel } };
@@ -421,11 +453,49 @@ public partial class MainWindow : Window
             Math.Abs(current.Y - _dragStartPoint.Y) < SystemParameters.MinimumVerticalDragDistance)
             return;
 
-        DragDrop.DoDragDrop(tile, entryId, DragDropEffects.Move);
+        _dragSourceTile = tile as Grid;
+        if (_dragSourceTile is not null)
+        {
+            _dragGrabOffset = e.GetPosition(_dragSourceTile);
+            _favoriteAdornerLayer = AdornerLayer.GetAdornerLayer(FavoritesList);
+            if (_favoriteAdornerLayer is not null)
+            {
+                _favoriteTileAdorner = new FavoriteTileAdorner(FavoritesList, _dragSourceTile);
+                _favoriteAdornerLayer.Add(_favoriteTileAdorner);
+                _favoriteTileAdorner.SetPosition(
+                    e.GetPosition(FavoritesList).X - _dragGrabOffset.X,
+                    e.GetPosition(FavoritesList).Y - _dragGrabOffset.Y);
+                _dragSourceTile.Opacity = 0.25;
+            }
+        }
+
+        try
+        {
+            DragDrop.DoDragDrop(tile, entryId, DragDropEffects.Move);
+        }
+        finally
+        {
+            if (_dragSourceTile is not null)
+                _dragSourceTile.Opacity = 1.0;
+            if (_favoriteTileAdorner is not null && _favoriteAdornerLayer is not null)
+                _favoriteAdornerLayer.Remove(_favoriteTileAdorner);
+            _favoriteTileAdorner = null;
+            _favoriteAdornerLayer = null;
+            _dragSourceTile = null;
+        }
     }
 
-    private static void FavoriteTile_DragOver(object sender, DragEventArgs e)
+    private void FavoriteTile_DragOver(object sender, DragEventArgs e)
     {
+        if (_favoriteTileAdorner is not null)
+        {
+            var pointer = e.GetPosition(FavoritesList);
+            _favoriteTileAdorner.SetPosition(
+                pointer.X - _dragGrabOffset.X,
+                pointer.Y - _dragGrabOffset.Y);
+            _favoriteAdornerLayer?.Update(FavoritesList);
+        }
+
         if (sender is Grid tile)
         {
             var pointer = e.GetPosition(tile);
@@ -542,13 +612,27 @@ public partial class MainWindow : Window
         IReadOnlyDictionary<string, Point> oldPositions,
         string movingId)
     {
-        // Wait until WPF has completed the WrapPanel's layout pass after Move().
+        // Cancel any previous reorder animation before applying new transforms.
+        _favoriteAnimationTimer?.Stop();
+        _favoriteAnimationTimer = null;
+
+        foreach (var active in _activeFavoriteTransforms)
+        {
+            active.Transform.X = 0;
+            active.Transform.Y = 0;
+            active.Tile.RenderTransform = Transform.Identity;
+        }
+        _activeFavoriteTransforms.Clear();
+
+        // Run after the collection change has been measured by the layout system.
         Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
         {
             FavoritesList.UpdateLayout();
-            var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
-            var neighborDuration = TimeSpan.FromMilliseconds(260);
-            var movingDuration = TimeSpan.FromMilliseconds(300);
+
+            const double neighborDurationMs = 840;
+            const double movingDurationMs = 1040;
+            var animatedTiles = new List<(FrameworkElement Tile, TranslateTransform Transform,
+                double OffsetX, double OffsetY, double DurationMs)>();
 
             foreach (var tile in _favoriteTiles.OfType<FrameworkElement>())
             {
@@ -571,34 +655,65 @@ public partial class MainWindow : Window
                 if (Math.Abs(offsetX) < 0.5 && Math.Abs(offsetY) < 0.5)
                     continue;
 
-                var isMovingTile = id == movingId;
-                var transform = new TranslateTransform();
+                var transform = new TranslateTransform(offsetX, offsetY);
                 tile.RenderTransform = transform;
+                _activeFavoriteTransforms.Add((tile, transform));
 
-                // Explicit From/To values make the FLIP animation independent
-                // of WPF's base-value resolution for a newly assigned transform.
-                var duration = isMovingTile ? movingDuration : neighborDuration;
-                var delay = isMovingTile ? neighborDuration : TimeSpan.Zero;
-                var moveX = new DoubleAnimation
-                {
-                    From = offsetX,
-                    To = 0,
-                    BeginTime = delay,
-                    Duration = duration,
-                    EasingFunction = easing
-                };
-                var moveY = new DoubleAnimation
-                {
-                    From = offsetY,
-                    To = 0,
-                    BeginTime = delay,
-                    Duration = duration,
-                    EasingFunction = easing
-                };
-
-                transform.BeginAnimation(TranslateTransform.XProperty, moveX);
-                transform.BeginAnimation(TranslateTransform.YProperty, moveY);
+                animatedTiles.Add((
+                    tile,
+                    transform,
+                    offsetX,
+                    offsetY,
+                    id == movingId ? movingDurationMs : neighborDurationMs));
             }
+
+            if (animatedTiles.Count == 0)
+                return;
+
+            // A DispatcherTimer actively schedules UI-thread updates. Unlike a
+            // Rendering event subscription, it does not depend on WPF already
+            // having another reason to produce continuous frames.
+            var stopwatch = Stopwatch.StartNew();
+            var timer = new DispatcherTimer(DispatcherPriority.Render, Dispatcher)
+            {
+                Interval = TimeSpan.FromMilliseconds(16)
+            };
+            _favoriteAnimationTimer = timer;
+
+            timer.Tick += (_, _) =>
+            {
+                var elapsedMs = stopwatch.Elapsed.TotalMilliseconds;
+                var allComplete = true;
+
+                foreach (var item in animatedTiles)
+                {
+                    var progress = Math.Clamp(elapsedMs / item.DurationMs, 0d, 1d);
+                    var eased = 1d - Math.Pow(1d - progress, 3d);
+                    item.Transform.X = item.OffsetX * (1d - eased);
+                    item.Transform.Y = item.OffsetY * (1d - eased);
+
+                    if (progress < 1d)
+                        allComplete = false;
+                }
+
+                if (!allComplete)
+                    return;
+
+                timer.Stop();
+                stopwatch.Stop();
+                if (ReferenceEquals(_favoriteAnimationTimer, timer))
+                    _favoriteAnimationTimer = null;
+
+                foreach (var item in animatedTiles)
+                {
+                    item.Transform.X = 0;
+                    item.Transform.Y = 0;
+                    item.Tile.RenderTransform = Transform.Identity;
+                }
+                _activeFavoriteTransforms.Clear();
+            };
+
+            timer.Start();
         }));
     }
 
@@ -635,5 +750,60 @@ public partial class MainWindow : Window
                 $"Windows could not open '{entry.Name}'.\n\nCommand: {entry.Command}\n\n{ex.Message}",
                 "Controlix – Launch failed", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+    }
+}
+
+internal sealed class FavoriteTileAdorner : Adorner
+{
+    private readonly VisualBrush _visualBrush;
+    private readonly double _width;
+    private readonly double _height;
+    private double _left;
+    private double _top;
+
+    public FavoriteTileAdorner(UIElement adornedElement, UIElement visual)
+        : base(adornedElement)
+    {
+        _width = visual.RenderSize.Width;
+        _height = visual.RenderSize.Height;
+        var pixelWidth = Math.Max(1, (int)Math.Ceiling(_width));
+        var pixelHeight = Math.Max(1, (int)Math.Ceiling(_height));
+        var snapshot = new RenderTargetBitmap(
+            pixelWidth, pixelHeight, 96, 96, PixelFormats.Pbgra32);
+        snapshot.Render(visual);
+        snapshot.Freeze();
+
+        _visualBrush = new VisualBrush
+        {
+            Visual = new Image
+            {
+                Source = snapshot,
+                Width = _width,
+                Height = _height,
+                Stretch = Stretch.Fill
+            },
+            Stretch = Stretch.Fill,
+            Opacity = 0.96,
+            AlignmentX = AlignmentX.Left,
+            AlignmentY = AlignmentY.Top
+        };
+        IsHitTestVisible = false;
+        SnapsToDevicePixels = true;
+    }
+
+    public void SetPosition(double left, double top)
+    {
+        _left = left;
+        _top = top;
+        InvalidateVisual();
+    }
+
+    protected override void OnRender(DrawingContext drawingContext)
+    {
+        base.OnRender(drawingContext);
+        drawingContext.DrawRectangle(
+            _visualBrush,
+            new Pen(new SolidColorBrush(Color.FromArgb(90, 37, 99, 235)), 1.5),
+            new Rect(_left, _top, _width, _height));
     }
 }
