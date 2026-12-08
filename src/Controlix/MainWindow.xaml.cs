@@ -1,4 +1,5 @@
 using System.IO;
+using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -14,6 +15,7 @@ namespace Controlix;
 public partial class MainWindow : Window
 {
     private readonly UserSettings _userSettings = UserSettings.Load();
+    private readonly ObservableCollection<UIElement> _favoriteTiles = new();
     private string? _selectedCategory;
     private Point _dragStartPoint;
 
@@ -25,6 +27,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        FavoritesList.ItemsSource = _favoriteTiles;
         LoadSidebarMascot();
         BuildCategories();
         RefreshView();
@@ -209,7 +212,9 @@ public partial class MainWindow : Window
                 .Cast<SettingEntry>()
                 .ToList();
 
-            FavoritesList.ItemsSource = favorites.Select(x => CreateTile(x, true)).ToList();
+            _favoriteTiles.Clear();
+            foreach (var favorite in favorites)
+                _favoriteTiles.Add(CreateTile(favorite, true));
             FavoritesHeader.Visibility = Visibility.Visible;
             AllHeader.Visibility = Visibility.Collapsed;
             SettingsList.Visibility = Visibility.Collapsed;
@@ -229,7 +234,7 @@ public partial class MainWindow : Window
                 x.Command.Contains(query, StringComparison.OrdinalIgnoreCase));
 
         var filtered = entries.OrderBy(x => x.Name).ToList();
-        FavoritesList.ItemsSource = new List<UIElement>();
+        _favoriteTiles.Clear();
         FavoritesHeader.Visibility = Visibility.Collapsed;
         AllHeader.Visibility = Visibility.Visible;
         SettingsList.Visibility = Visibility.Visible;
@@ -475,7 +480,8 @@ public partial class MainWindow : Window
         var insertAfter = e.GetPosition(target).X >= target.ActualWidth / 2;
         var insertionIndex = targetIndex + (insertAfter ? 1 : 0);
 
-        // Capture current on-screen positions before changing the collection.
+        // Keep the existing tile controls alive. Moving the observable item reorders
+        // their existing containers instead of rebuilding the entire Favorites view.
         var oldPositions = GetFavoriteTilePositions();
 
         _userSettings.FavoriteIds.RemoveAt(sourceIndex);
@@ -485,10 +491,24 @@ public partial class MainWindow : Window
         insertionIndex = Math.Clamp(insertionIndex, 0, _userSettings.FavoriteIds.Count);
         _userSettings.FavoriteIds.Insert(insertionIndex, sourceId);
 
+        var movingTileIndex = -1;
+        for (var i = 0; i < _favoriteTiles.Count; i++)
+        {
+            if (_favoriteTiles[i] is FrameworkElement element && Equals(element.Tag, sourceId))
+            {
+                movingTileIndex = i;
+                break;
+            }
+        }
+
+        if (movingTileIndex >= 0 && movingTileIndex != insertionIndex)
+            _favoriteTiles.Move(movingTileIndex, insertionIndex);
+
         ClearDropIndicator(target);
         _userSettings.Save();
-        RefreshView();
-        AnimateFavoriteReorder(oldPositions);
+        FavoritesList.UpdateLayout();
+        AnimateFavoriteReorder(oldPositions, sourceId);
+        StatusText.Text = $"{_favoriteTiles.Count} favorites";
         e.Handled = true;
     }
 
@@ -536,13 +556,17 @@ public partial class MainWindow : Window
         return null;
     }
 
-    private void AnimateFavoriteReorder(IReadOnlyDictionary<string, Point> oldPositions)
+    private void AnimateFavoriteReorder(
+        IReadOnlyDictionary<string, Point> oldPositions,
+        string movingId)
     {
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
             FavoritesList.UpdateLayout();
             var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
-            var duration = TimeSpan.FromMilliseconds(280);
+            var neighborDuration = TimeSpan.FromMilliseconds(220);
+            var movingDuration = TimeSpan.FromMilliseconds(260);
+            var movingDelay = neighborDuration;
 
             for (var i = 0; i < FavoritesList.Items.Count; i++)
             {
@@ -569,11 +593,25 @@ public partial class MainWindow : Window
                 if (Math.Abs(offsetX) < 0.5 && Math.Abs(offsetY) < 0.5)
                     continue;
 
+                // Hold the moved tile at its original visual position while its
+                // neighbors slide into their newly opened positions.
+                var isMovingTile = id == movingId;
                 var transform = new TranslateTransform(offsetX, offsetY);
                 tile.RenderTransform = transform;
 
-                var moveX = new DoubleAnimation(0, duration) { EasingFunction = easing };
-                var moveY = new DoubleAnimation(0, duration) { EasingFunction = easing };
+                var animationDuration = isMovingTile ? movingDuration : neighborDuration;
+                var delay = isMovingTile ? movingDelay : TimeSpan.Zero;
+                var moveX = new DoubleAnimation(0, animationDuration)
+                {
+                    BeginTime = delay,
+                    EasingFunction = easing
+                };
+                var moveY = new DoubleAnimation(0, animationDuration)
+                {
+                    BeginTime = delay,
+                    EasingFunction = easing
+                };
+
                 transform.BeginAnimation(TranslateTransform.XProperty, moveX);
                 transform.BeginAnimation(TranslateTransform.YProperty, moveY);
             }
