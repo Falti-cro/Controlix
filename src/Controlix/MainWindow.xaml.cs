@@ -291,11 +291,9 @@ public partial class MainWindow : Window
             Width = 254,
             Height = 128,
             Padding = new Thickness(12, 12, 38, 12),
-            Background = Brushes.White,
+            Style = (Style)FindResource("TileButtonStyle"),
             HorizontalContentAlignment = HorizontalAlignment.Left,
             VerticalContentAlignment = VerticalAlignment.Center,
-            BorderBrush = new SolidColorBrush(Color.FromRgb(226, 232, 240)),
-            BorderThickness = new Thickness(1),
             ToolTip = $"Open {entry.Name}"
         };
         launch.Click += (_, _) => LaunchEntry(entry);
@@ -314,9 +312,8 @@ public partial class MainWindow : Window
             Width = 27,
             Height = 27,
             Padding = new Thickness(0),
-            Background = Brushes.Transparent,
-            ToolTip = isFavorite ? "Remove from favorites" : "Add to favorites",
-            BorderThickness = new Thickness(0)
+            Style = (Style)FindResource("FavoriteStarButtonStyle"),
+            ToolTip = isFavorite ? "Remove from favorites" : "Add to favorites"
         };
         favoriteButton.Click += (_, e) => { e.Handled = true; ToggleFavorite(entry); };
 
