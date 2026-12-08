@@ -517,13 +517,12 @@ public partial class MainWindow : Window
         var positions = new Dictionary<string, Point>();
         FavoritesList.UpdateLayout();
 
-        for (var i = 0; i < FavoritesList.Items.Count; i++)
+        // FavoritesList stores the Grid tiles themselves as UIElement items.
+        // Read those exact elements directly; ItemContainerGenerator is unnecessary
+        // and can return no usable visual container for this ItemsControl setup.
+        foreach (var tile in _favoriteTiles.OfType<FrameworkElement>())
         {
-            if (FavoritesList.ItemContainerGenerator.ContainerFromIndex(i) is not DependencyObject container)
-                continue;
-
-            var tile = FindVisualChild<Grid>(container);
-            if (tile?.Tag is not string id)
+            if (tile.Tag is not string id)
                 continue;
 
             try
@@ -532,54 +531,28 @@ public partial class MainWindow : Window
             }
             catch (InvalidOperationException)
             {
-                // A container that is not connected to the visual tree is skipped.
+                // A tile not yet connected to the visual tree is skipped.
             }
         }
 
         return positions;
     }
 
-    private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
-    {
-        // ItemsControl treats UIElement items as their own containers.
-        // FavoritesList contains Grid instances directly, so check the root first.
-        if (parent is T rootMatch)
-            return rootMatch;
-
-        var count = VisualTreeHelper.GetChildrenCount(parent);
-        for (var i = 0; i < count; i++)
-        {
-            var child = VisualTreeHelper.GetChild(parent, i);
-            if (child is T childMatch)
-                return childMatch;
-
-            var nested = FindVisualChild<T>(child);
-            if (nested is not null)
-                return nested;
-        }
-
-        return null;
-    }
-
     private void AnimateFavoriteReorder(
         IReadOnlyDictionary<string, Point> oldPositions,
         string movingId)
     {
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        // Wait until WPF has completed the WrapPanel's layout pass after Move().
+        Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
         {
             FavoritesList.UpdateLayout();
             var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
-            var neighborDuration = TimeSpan.FromMilliseconds(220);
-            var movingDuration = TimeSpan.FromMilliseconds(260);
-            var movingDelay = neighborDuration;
+            var neighborDuration = TimeSpan.FromMilliseconds(260);
+            var movingDuration = TimeSpan.FromMilliseconds(300);
 
-            for (var i = 0; i < FavoritesList.Items.Count; i++)
+            foreach (var tile in _favoriteTiles.OfType<FrameworkElement>())
             {
-                if (FavoritesList.ItemContainerGenerator.ContainerFromIndex(i) is not DependencyObject container)
-                    continue;
-
-                var tile = FindVisualChild<Grid>(container);
-                if (tile?.Tag is not string id ||
+                if (tile.Tag is not string id ||
                     !oldPositions.TryGetValue(id, out var oldPoint))
                     continue;
 
@@ -598,22 +571,28 @@ public partial class MainWindow : Window
                 if (Math.Abs(offsetX) < 0.5 && Math.Abs(offsetY) < 0.5)
                     continue;
 
-                // Hold the moved tile at its original visual position while its
-                // neighbors slide into their newly opened positions.
                 var isMovingTile = id == movingId;
-                var transform = new TranslateTransform(offsetX, offsetY);
+                var transform = new TranslateTransform();
                 tile.RenderTransform = transform;
 
-                var animationDuration = isMovingTile ? movingDuration : neighborDuration;
-                var delay = isMovingTile ? movingDelay : TimeSpan.Zero;
-                var moveX = new DoubleAnimation(0, animationDuration)
+                // Explicit From/To values make the FLIP animation independent
+                // of WPF's base-value resolution for a newly assigned transform.
+                var duration = isMovingTile ? movingDuration : neighborDuration;
+                var delay = isMovingTile ? neighborDuration : TimeSpan.Zero;
+                var moveX = new DoubleAnimation
                 {
+                    From = offsetX,
+                    To = 0,
                     BeginTime = delay,
+                    Duration = duration,
                     EasingFunction = easing
                 };
-                var moveY = new DoubleAnimation(0, animationDuration)
+                var moveY = new DoubleAnimation
                 {
+                    From = offsetY,
+                    To = 0,
                     BeginTime = delay,
+                    Duration = duration,
                     EasingFunction = easing
                 };
 
