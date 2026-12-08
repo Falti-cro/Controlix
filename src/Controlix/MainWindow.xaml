@@ -49,7 +49,7 @@
 
             <Grid Grid.Row="0" Margin="0,0,0,22">
                 <StackPanel>
-                    <TextBlock x:Name="PageTitle" Text="Your Windows, at a glance" FontSize="27" FontWeight="SemiBold" Foreground="#172033"/>
+                    <TextBlock x:Name="PageTitle" Text="Windows. Under Control." FontSize="27" FontWeight="SemiBold" Foreground="#172033"/>
                     <TextBlock x:Name="PageSubtitle" Text="The settings you use most, all in one place." Foreground="{StaticResource MutedTextBrush}" Margin="0,5,0,0"/>
                 </StackPanel>
                 <Grid Width="300" Height="36" HorizontalAlignment="Right">
