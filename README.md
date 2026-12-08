@@ -2,31 +2,31 @@
 
 **Your Windows. Your controls.**
 
-Controlix is a lightweight launcher for Windows settings and administration tools. It brings Control Panel applets, Settings URI destinations, MMC consoles, shell folders, and custom commands into one searchable place, with a favorites-first home page.
+Controlix is a lightweight launcher for Windows settings and administration tools. It brings Settings URI destinations, Control Panel applets, MMC consoles, shell folders, and Windows utilities into one searchable place, with a favorites-first home page.
 
-## First milestone
+## Catalog
 
-- WPF desktop application targeting .NET 8
-- Favorites-first home page and searchable settings catalog
-- Categorized destinations, using native Windows launch mechanisms
-- Customizable favorites stored in the user's local application data
-- GitHub Actions build on every push and pull request
+The built-in catalog currently contains **263 destinations** spanning:
+
+- Windows Settings pages (ms-settings:)
+- Control Panel applets and control.exe targets
+- Microsoft Management Console snap-ins (MSC)
+- Windows executables and GUI-oriented administration commands
+- Shell known folders and virtual namespace destinations
+
+Availability varies by Windows version/build, edition, optional components, hardware, policy and installed applications. See [the destination catalog notes](docs/DESTINATION-CATALOG.md) for coverage, compatibility caveats and Microsoft references.
 
 ## Build
 
-Open `Controlix.sln` with Visual Studio 2022 or build from a Windows command prompt:
+Controlix targets .NET 10 for Windows and uses WPF.
 
-```powershell
-dotnet restore Controlix.sln
-dotnet build Controlix.sln -c Release
-dotnet publish src/Controlix/Controlix.csproj -c Release -r win-x64 --self-contained true
-```
+Restore and build with dotnet restore Controlix.sln and dotnet build Controlix.sln -c Release. Publish with dotnet publish src/Controlix/Controlix.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true.
 
-The GitHub Actions workflow builds the application on a Windows runner and uploads the published output as an artifact.
+The published application is framework-dependent: the target PC needs the .NET 10 Desktop Runtime. The GitHub Actions workflow builds on Windows and uploads the published output.
 
 ## Safety and compatibility
 
-Controlix launches Windows destinations; it does not silently change system settings. Some destinations are only available on certain Windows versions, editions, or hardware. Catalog entries should therefore be treated as launch targets, not guarantees that every machine exposes every page.
+Controlix launches Windows destinations; it does not silently change system settings. Administrative tools are not implicitly elevated. Some destinations are only available on certain Windows versions, editions, hardware configurations or installed features.
 
 ## License
 
