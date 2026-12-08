@@ -1,0 +1,66 @@
+<Window x:Class="Controlix.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Controlix" Height="760" Width="1120" MinHeight="620" MinWidth="900"
+        WindowStartupLocation="CenterScreen" Background="{StaticResource WindowBackgroundBrush}">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="220"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <Border Grid.Column="0" Background="#111827">
+            <DockPanel Margin="18">
+                <StackPanel DockPanel.Dock="Top">
+                    <TextBlock Text="CONTROLIX" Foreground="White" FontSize="21" FontWeight="Bold" Margin="4,8,4,2"/>
+                    <TextBlock Text="YOUR WINDOWS. YOUR CONTROLS." Foreground="#94A3B8" FontSize="9" Margin="4,0,4,28"/>
+                    <Button x:Name="HomeButton" Content="⌂   Home" HorizontalContentAlignment="Left" Margin="0,0,0,6" Click="HomeButton_Click"/>
+                    <TextBlock Text="LIBRARY" Foreground="#64748B" FontSize="10" FontWeight="Bold" Margin="8,24,0,10"/>
+                    <ItemsControl x:Name="CategoryList"/>
+                </StackPanel>
+                <TextBlock DockPanel.Dock="Bottom" Text="Controlix 0.1.0" Foreground="#64748B" FontSize="11" Margin="4,18,4,4"/>
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Column="1" Margin="30,26,30,24">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Margin="0,0,0,22">
+                <StackPanel>
+                    <TextBlock x:Name="PageTitle" Text="Your Windows, at a glance" FontSize="27" FontWeight="SemiBold" Foreground="#172033"/>
+                    <TextBlock x:Name="PageSubtitle" Text="The settings you use most, all in one place." Foreground="{StaticResource MutedTextBrush}" Margin="0,5,0,0"/>
+                </StackPanel>
+                <TextBox x:Name="SearchBox" Width="300" Height="36" HorizontalAlignment="Right" VerticalContentAlignment="Center"
+                         Padding="10,4" FontSize="13" TextChanged="SearchBox_TextChanged"
+                         ToolTip="Search settings, tools and commands"/>
+            </Grid>
+
+            <StackPanel Grid.Row="1" x:Name="FavoritesHeader" Margin="0,0,0,10">
+                <TextBlock Text="FAVORITES" FontSize="11" FontWeight="Bold" Foreground="#64748B"/>
+            </StackPanel>
+
+            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <ItemsControl x:Name="FavoritesList" Margin="0,0,0,24">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                    <TextBlock x:Name="AllHeader" Text="ALL SETTINGS" FontSize="11" FontWeight="Bold" Foreground="#64748B" Margin="0,0,0,10"/>
+                    <ItemsControl x:Name="SettingsList">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+
+            <TextBlock Grid.Row="3" x:Name="StatusText" Foreground="{StaticResource MutedTextBrush}" FontSize="11" Margin="0,12,0,0"/>
+        </Grid>
+    </Grid>
+</Window>
