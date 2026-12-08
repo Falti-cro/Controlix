@@ -12,6 +12,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Content Include="Assets/Icons/**/*.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="Assets/Controlix-Mascot.webp" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\Assets\Controlix-Mascot.png" Link="Assets/Controlix-Mascot.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
