@@ -67,24 +67,24 @@ public partial class MainWindow : Window
 
     private static string CategoryGlyph(string category) => category switch
     {
-        "Accessibility" => "\\uE776",
-        "Accounts" => "\\uE77B",
-        "Administration" => "\\uE713",
-        "Apps" => "\\uE71D",
-        "Devices" => "\\uE7F4",
-        "Files & folders" => "\\uE8B7",
-        "Gaming" => "\\uE7FC",
-        "Hardware" => "\\uE950",
-        "Network" => "\\uE968",
-        "Personalization" => "\\uE771",
-        "Privacy" => "\\uE72E",
-        "Security" => "\\uE72E",
-        "Search" => "\\uE721",
-        "Sound" => "\\uE767",
-        "System" => "\\uE770",
-        "Time & language" => "\\uE787",
-        "Update & recovery" => "\\uE72C",
-        _ => "\\uE10F"
+        "Accessibility" => "\uE776",
+        "Accounts" => "\uE77B",
+        "Administration" => "\uE713",
+        "Apps" => "\uE71D",
+        "Devices" => "\uE7F4",
+        "Files & folders" => "\uE8B7",
+        "Gaming" => "\uE7FC",
+        "Hardware" => "\uE950",
+        "Network" => "\uE968",
+        "Personalization" => "\uE771",
+        "Privacy" => "\uE72E",
+        "Security" => "\uE72E",
+        "Search" => "\uE721",
+        "Sound" => "\uE767",
+        "System" => "\uE770",
+        "Time & language" => "\uE787",
+        "Update & recovery" => "\uE72C",
+        _ => "\uE10F"
     };
 
     // Custom per-destination PNGs can be added as Assets/Icons/<entry-id>.png.
@@ -128,36 +128,36 @@ public partial class MainWindow : Window
 
     private static string EntryGlyph(SettingEntry entry) => entry.Id switch
     {
-        "display" or "display-advanced" => "\\uE7F4",
-        "sound" or "sound-classic" or "sound-devices" => "\\uE767",
-        "notifications" => "\\uE7F4",
-        "power" or "power-classic" => "\\uEBA5",
-        "storage" or "disk-management" or "disks-volumes" => "\\uEDA2",
-        "about" or "system-information" => "\\uE946",
-        "bluetooth" => "\\uE702",
-        "printers" => "\\uE749",
-        "mouse" or "mouse-classic" => "\\uE962",
-        "keyboard" => "\\uE765",
-        "network" or "network-status" or "wifi" or "network-connections" or "network-advanced" => "\\uE968",
-        "vpn" or "proxy" => "\\uE774",
-        "apps" or "startup" or "default-apps" => "\\uE71D",
-        "accounts" or "signin" => "\\uE77B",
-        "privacy" => "\\uE72E",
-        "windows-security" => "\\uE83D",
-        "control-panel" => "\\uE713",
-        "programs" => "\\uE74C",
-        "date-time" => "\\uE787",
-        "region" => "\\uE909",
-        "system-properties" => "\\uE770",
-        "device-manager" => "\\uE950",
-        "services" => "\\uE90F",
-        "event-viewer" => "\\uE9D9",
-        "task-scheduler" => "\\uE823",
-        "computer-management" => "\\uE7F4",
-        "registry-editor" => "\\uE943",
-        "resource-monitor" or "task-manager" => "\\uE9D9",
-        "startup-folder" or "common-startup" or "sendto" => "\\uE8B7",
-        "fonts" => "\\uE8D2",
+        "display" or "display-advanced" => "\uE7F4",
+        "sound" or "sound-classic" or "sound-devices" => "\uE767",
+        "notifications" => "\uE7F4",
+        "power" or "power-classic" => "\uEBA5",
+        "storage" or "disk-management" or "disks-volumes" => "\uEDA2",
+        "about" or "system-information" => "\uE946",
+        "bluetooth" => "\uE702",
+        "printers" => "\uE749",
+        "mouse" or "mouse-classic" => "\uE962",
+        "keyboard" => "\uE765",
+        "network" or "network-status" or "wifi" or "network-connections" or "network-advanced" => "\uE968",
+        "vpn" or "proxy" => "\uE774",
+        "apps" or "startup" or "default-apps" => "\uE71D",
+        "accounts" or "signin" => "\uE77B",
+        "privacy" => "\uE72E",
+        "windows-security" => "\uE83D",
+        "control-panel" => "\uE713",
+        "programs" => "\uE74C",
+        "date-time" => "\uE787",
+        "region" => "\uE909",
+        "system-properties" => "\uE770",
+        "device-manager" => "\uE950",
+        "services" => "\uE90F",
+        "event-viewer" => "\uE9D9",
+        "task-scheduler" => "\uE823",
+        "computer-management" => "\uE7F4",
+        "registry-editor" => "\uE943",
+        "resource-monitor" or "task-manager" => "\uE9D9",
+        "startup-folder" or "common-startup" or "sendto" => "\uE8B7",
+        "fonts" => "\uE8D2",
         _ => CategoryGlyph(entry.Category)
     };
 
@@ -246,7 +246,7 @@ public partial class MainWindow : Window
         var textPanel = new StackPanel
         {
             VerticalAlignment = VerticalAlignment.Center,
-            Width = 132,
+            Width = 148,
             MinWidth = 0
         };
         textPanel.Children.Add(new TextBlock
@@ -281,15 +281,15 @@ public partial class MainWindow : Window
         var launch = new Button
         {
             Content = body,
-            Width = 238,
-            Height = 124,
+            Width = 254,
+            Height = 128,
             Padding = new Thickness(12, 12, 38, 12),
             Background = Brushes.White,
             HorizontalContentAlignment = HorizontalAlignment.Left,
             VerticalContentAlignment = VerticalAlignment.Center,
             BorderBrush = new SolidColorBrush(Color.FromRgb(226, 232, 240)),
             BorderThickness = new Thickness(1),
-            ToolTip = $"Open {entry.Name}\\n{entry.Command}"
+            ToolTip = $"Open {entry.Name}"
         };
         launch.Click += (_, _) => LaunchEntry(entry);
 
@@ -300,20 +300,18 @@ public partial class MainWindow : Window
                 Text = "★",
                 FontSize = 15,
                 FontWeight = FontWeights.Bold,
-                Foreground = isFavorite ? FavoriteYellow : Brushes.White,
+                Foreground = isFavorite ? FavoriteYellow : new SolidColorBrush(Color.FromRgb(203, 213, 225)),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             },
             Width = 27,
             Height = 27,
             Padding = new Thickness(0),
-            Background = isFavorite
-                ? new SolidColorBrush(Color.FromRgb(255, 247, 220))
-                : new SolidColorBrush(Color.FromRgb(100, 116, 139)),
+            Background = Brushes.Transparent,
             ToolTip = isFavorite ? "Remove from favorites" : "Add to favorites",
             BorderThickness = new Thickness(0)
         };
-        favoriteButton.Click += (_, _) => ToggleFavorite(entry);
+        favoriteButton.Click += (_, e) => { e.Handled = true; ToggleFavorite(entry); };
 
         var container = new Grid { Width = 250, Height = 136, Tag = entry.Id };
         container.Children.Add(launch);
@@ -330,6 +328,7 @@ public partial class MainWindow : Window
             container.DragOver += FavoriteTile_DragOver;
             container.Drop += FavoriteTile_Drop;
             container.ToolTip = "Drag to rearrange favorites";
+            container.Cursor = Cursors.SizeAll;
         }
 
         return container;
@@ -380,8 +379,20 @@ public partial class MainWindow : Window
 
     private void ToggleFavorite(SettingEntry entry)
     {
-        if (!_userSettings.FavoriteIds.Remove(entry.Id))
+        if (_userSettings.FavoriteIds.Contains(entry.Id))
+        {
+            var answer = MessageBox.Show(this,
+                $"Do you really want to remove “{entry.Name}” from your favorites?",
+                "Remove favorite", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+            if (answer != MessageBoxResult.Yes)
+                return;
+
+            _userSettings.FavoriteIds.Remove(entry.Id);
+        }
+        else
+        {
             _userSettings.FavoriteIds.Add(entry.Id);
+        }
 
         _userSettings.Save();
         RefreshView();
@@ -396,7 +407,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             MessageBox.Show(this,
-                $"Windows could not open '{entry.Name}'.\\n\\nCommand: {entry.Command}\\n\\n{ex.Message}",
+                $"Windows could not open '{entry.Name}'.\n\nCommand: {entry.Command}\n\n{ex.Message}",
                 "Controlix – Launch failed", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
