@@ -207,7 +207,7 @@ public partial class MainWindow : Window
                 .ToList();
 
             var homeItems = favorites.Select(x => CreateTile(x, true)).ToList();
-            var mascotPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Controlix-Mascot.webp");
+            var mascotPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Controlix-Mascot.png");
             if (File.Exists(mascotPath))
                 homeItems.Add(CreateMascotTile(mascotPath));
             FavoritesList.ItemsSource = homeItems;
