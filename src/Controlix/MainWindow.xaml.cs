@@ -1,4 +1,5 @@
 using System.IO;
+using System.Diagnostics;
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
@@ -567,13 +568,15 @@ public partial class MainWindow : Window
         IReadOnlyDictionary<string, Point> oldPositions,
         string movingId)
     {
-        // Wait until WPF has completed the WrapPanel's layout pass after Move().
-        Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
+        // Wait until the WrapPanel has completed its new layout.
+        Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
         {
             FavoritesList.UpdateLayout();
-            var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
-            var neighborDuration = TimeSpan.FromMilliseconds(420);
-            var movingDuration = TimeSpan.FromMilliseconds(520);
+
+            const double neighborDurationMs = 420;
+            const double movingDurationMs = 520;
+            var animatedTiles = new List<(FrameworkElement Tile, TranslateTransform Transform,
+                double OffsetX, double OffsetY, double DelayMs, double DurationMs)>();
 
             foreach (var tile in _favoriteTiles.OfType<FrameworkElement>())
             {
@@ -597,42 +600,64 @@ public partial class MainWindow : Window
                     continue;
 
                 var isMovingTile = id == movingId;
-                var transform = new TranslateTransform();
+                var transform = new TranslateTransform(offsetX, offsetY);
                 tile.RenderTransform = transform;
 
-                // Explicit From/To values make the FLIP animation independent
-                // of WPF's base-value resolution for a newly assigned transform.
-                var duration = isMovingTile ? movingDuration : neighborDuration;
-                var delay = isMovingTile ? neighborDuration : TimeSpan.Zero;
-                var moveX = new DoubleAnimation
-                {
-                    From = offsetX,
-                    To = 0,
-                    BeginTime = delay,
-                    Duration = duration,
-                    EasingFunction = easing
-                };
-                var moveY = new DoubleAnimation
-                {
-                    From = offsetY,
-                    To = 0,
-                    BeginTime = delay,
-                    Duration = duration,
-                    EasingFunction = easing
-                };
-
-                moveY.Completed += (_, _) =>
-                {
-                    // Release the animation clocks and temporary transform after
-                    // the glide, leaving the tile at its normal layout position.
-                    transform.BeginAnimation(TranslateTransform.XProperty, null);
-                    transform.BeginAnimation(TranslateTransform.YProperty, null);
-                    tile.RenderTransform = Transform.Identity;
-                };
-
-                transform.BeginAnimation(TranslateTransform.XProperty, moveX);
-                transform.BeginAnimation(TranslateTransform.YProperty, moveY);
+                animatedTiles.Add((
+                    tile,
+                    transform,
+                    offsetX,
+                    offsetY,
+                    isMovingTile ? neighborDurationMs : 0,
+                    isMovingTile ? movingDurationMs : neighborDurationMs));
             }
+
+            if (animatedTiles.Count == 0)
+                return;
+
+            // Drive the FLIP animation from actual WPF render frames. This avoids
+            // relying on animation clocks that may not advance during OLE drag/drop.
+            var stopwatch = Stopwatch.StartNew();
+            EventHandler? renderHandler = null;
+            renderHandler = (_, _) =>
+            {
+                var elapsedMs = stopwatch.Elapsed.TotalMilliseconds;
+                var allComplete = true;
+
+                foreach (var item in animatedTiles)
+                {
+                    var localTime = elapsedMs - item.DelayMs;
+                    if (localTime <= 0)
+                    {
+                        allComplete = false;
+                        continue;
+                    }
+
+                    var progress = Math.Clamp(localTime / item.DurationMs, 0d, 1d);
+                    // Cubic ease-out.
+                    var eased = 1d - Math.Pow(1d - progress, 3d);
+                    item.Transform.X = item.OffsetX * (1d - eased);
+                    item.Transform.Y = item.OffsetY * (1d - eased);
+
+                    if (progress < 1d)
+                        allComplete = false;
+                }
+
+                if (!allComplete)
+                    return;
+
+                CompositionTarget.Rendering -= renderHandler;
+                stopwatch.Stop();
+
+                foreach (var item in animatedTiles)
+                {
+                    item.Transform.X = 0;
+                    item.Transform.Y = 0;
+                    item.Tile.RenderTransform = Transform.Identity;
+                }
+            };
+
+            CompositionTarget.Rendering += renderHandler;
         }));
     }
 
