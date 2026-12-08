@@ -10,16 +10,26 @@
         </Grid.ColumnDefinitions>
 
         <Border Grid.Column="0" Background="#111827">
-            <DockPanel Margin="18">
-                <StackPanel DockPanel.Dock="Top">
+            <Grid Margin="18">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <StackPanel Grid.Row="0">
                     <TextBlock Text="CONTROLIX" Foreground="White" FontSize="21" FontWeight="Bold" Margin="4,8,4,2"/>
                     <TextBlock Text="YOUR WINDOWS. YOUR CONTROLS." Foreground="#94A3B8" FontSize="9" Margin="4,0,4,28"/>
+                </StackPanel>
+                <StackPanel Grid.Row="1">
                     <Button x:Name="HomeButton" Content="⌂   Home" HorizontalContentAlignment="Left" Margin="0,0,0,6" Click="HomeButton_Click"/>
                     <TextBlock Text="LIBRARY" Foreground="#64748B" FontSize="10" FontWeight="Bold" Margin="8,24,0,10"/>
-                    <ItemsControl x:Name="CategoryList"/>
                 </StackPanel>
-                <TextBlock DockPanel.Dock="Bottom" Text="Controlix 0.1.0" Foreground="#64748B" FontSize="11" Margin="4,18,4,4"/>
-            </DockPanel>
+                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl x:Name="CategoryList"/>
+                </ScrollViewer>
+                <TextBlock Grid.Row="3" Text="Controlix 0.1.0" Foreground="#64748B" FontSize="11" Margin="4,18,4,4"/>
+            </Grid>
         </Border>
 
         <Grid Grid.Column="1" Margin="30,26,30,24">
