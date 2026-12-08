@@ -44,6 +44,7 @@ public static class SettingsCatalog
         new("computer-management", "Computer Management", "Administration", "Open the Computer Management console.", "compmgmt.msc", "MSC"),
         new("registry-editor", "Registry Editor", "Administration", "Open the Windows Registry Editor.", "regedit.exe", "Command"),
         new("system-information", "System Information", "System", "Detailed hardware and software information.", "msinfo32.exe", "Command"),
+        new("msconfig", "System Configuration", "Administration", "Configure Windows startup, boot options and services.", "msconfig.exe", "EXE"),
         new("resource-monitor", "Resource Monitor", "System", "Detailed CPU, memory, disk and network activity.", "resmon.exe", "Command"),
         new("task-manager", "Task Manager", "System", "Running applications and system performance.", "taskmgr.exe", "Command"),
         new("startup-folder", "Startup folder (current user)", "Files & folders", "Open the current user's Startup folder.", "shell:startup", "Shell"),
