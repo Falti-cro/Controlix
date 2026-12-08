@@ -19,6 +19,8 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<UIElement> _favoriteTiles = new();
     private string? _selectedCategory;
     private Point _dragStartPoint;
+    private DispatcherTimer? _favoriteAnimationTimer;
+    private readonly List<(FrameworkElement Tile, TranslateTransform Transform)> _activeFavoriteTransforms = new();
 
     private static readonly Brush IconBlue = new SolidColorBrush(Color.FromRgb(37, 99, 235));
     private static readonly Brush TextDark = new SolidColorBrush(Color.FromRgb(23, 32, 51));
@@ -568,15 +570,27 @@ public partial class MainWindow : Window
         IReadOnlyDictionary<string, Point> oldPositions,
         string movingId)
     {
-        // Wait until the WrapPanel has completed its new layout.
-        Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+        // Cancel any previous reorder animation before applying new transforms.
+        _favoriteAnimationTimer?.Stop();
+        _favoriteAnimationTimer = null;
+
+        foreach (var active in _activeFavoriteTransforms)
+        {
+            active.Transform.X = 0;
+            active.Transform.Y = 0;
+            active.Tile.RenderTransform = Transform.Identity;
+        }
+        _activeFavoriteTransforms.Clear();
+
+        // Run after the collection change has been measured by the layout system.
+        Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
         {
             FavoritesList.UpdateLayout();
 
             const double neighborDurationMs = 420;
             const double movingDurationMs = 520;
             var animatedTiles = new List<(FrameworkElement Tile, TranslateTransform Transform,
-                double OffsetX, double OffsetY, double DelayMs, double DurationMs)>();
+                double OffsetX, double OffsetY, double DurationMs)>();
 
             foreach (var tile in _favoriteTiles.OfType<FrameworkElement>())
             {
@@ -599,42 +613,39 @@ public partial class MainWindow : Window
                 if (Math.Abs(offsetX) < 0.5 && Math.Abs(offsetY) < 0.5)
                     continue;
 
-                var isMovingTile = id == movingId;
                 var transform = new TranslateTransform(offsetX, offsetY);
                 tile.RenderTransform = transform;
+                _activeFavoriteTransforms.Add((tile, transform));
 
                 animatedTiles.Add((
                     tile,
                     transform,
                     offsetX,
                     offsetY,
-                    isMovingTile ? neighborDurationMs : 0,
-                    isMovingTile ? movingDurationMs : neighborDurationMs));
+                    id == movingId ? movingDurationMs : neighborDurationMs));
             }
 
             if (animatedTiles.Count == 0)
                 return;
 
-            // Drive the FLIP animation from actual WPF render frames. This avoids
-            // relying on animation clocks that may not advance during OLE drag/drop.
+            // A DispatcherTimer actively schedules UI-thread updates. Unlike a
+            // Rendering event subscription, it does not depend on WPF already
+            // having another reason to produce continuous frames.
             var stopwatch = Stopwatch.StartNew();
-            EventHandler? renderHandler = null;
-            renderHandler = (_, _) =>
+            var timer = new DispatcherTimer(DispatcherPriority.Render, Dispatcher)
+            {
+                Interval = TimeSpan.FromMilliseconds(16)
+            };
+            _favoriteAnimationTimer = timer;
+
+            timer.Tick += (_, _) =>
             {
                 var elapsedMs = stopwatch.Elapsed.TotalMilliseconds;
                 var allComplete = true;
 
                 foreach (var item in animatedTiles)
                 {
-                    var localTime = elapsedMs - item.DelayMs;
-                    if (localTime <= 0)
-                    {
-                        allComplete = false;
-                        continue;
-                    }
-
-                    var progress = Math.Clamp(localTime / item.DurationMs, 0d, 1d);
-                    // Cubic ease-out.
+                    var progress = Math.Clamp(elapsedMs / item.DurationMs, 0d, 1d);
                     var eased = 1d - Math.Pow(1d - progress, 3d);
                     item.Transform.X = item.OffsetX * (1d - eased);
                     item.Transform.Y = item.OffsetY * (1d - eased);
@@ -646,8 +657,10 @@ public partial class MainWindow : Window
                 if (!allComplete)
                     return;
 
-                CompositionTarget.Rendering -= renderHandler;
+                timer.Stop();
                 stopwatch.Stop();
+                if (ReferenceEquals(_favoriteAnimationTimer, timer))
+                    _favoriteAnimationTimer = null;
 
                 foreach (var item in animatedTiles)
                 {
@@ -655,9 +668,10 @@ public partial class MainWindow : Window
                     item.Transform.Y = 0;
                     item.Tile.RenderTransform = Transform.Identity;
                 }
+                _activeFavoriteTransforms.Clear();
             };
 
-            CompositionTarget.Rendering += renderHandler;
+            timer.Start();
         }));
     }
 
