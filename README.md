@@ -6,7 +6,7 @@ Controlix is a lightweight launcher for Windows settings and administration tool
 
 ## Catalog
 
-The built-in catalog currently contains **263 destinations** spanning:
+The built-in catalog currently contains **344 destinations** spanning:
 
 - Windows Settings pages (ms-settings:)
 - Control Panel applets and control.exe targets
