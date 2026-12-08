@@ -4,6 +4,8 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using Controlix.Models;
 using Controlix.Services;
 
@@ -356,13 +358,27 @@ public partial class MainWindow : Window
         container.Children.Add(launch);
         container.Children.Add(new Border
         {
-            BorderBrush = new SolidColorBrush(Color.FromRgb(59, 130, 246)),
-            BorderThickness = new Thickness(2),
-            CornerRadius = new CornerRadius(6),
-            Background = new SolidColorBrush(Color.FromArgb(24, 59, 130, 246)),
+            Width = 4,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            Margin = new Thickness(0, 10, 0, 10),
+            CornerRadius = new CornerRadius(2),
+            Background = new SolidColorBrush(Color.FromRgb(37, 99, 235)),
             Visibility = Visibility.Collapsed,
             IsHitTestVisible = false,
-            Tag = "DropHighlight"
+            Tag = "DropIndicatorLeft"
+        });
+        container.Children.Add(new Border
+        {
+            Width = 4,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            Margin = new Thickness(0, 10, 0, 10),
+            CornerRadius = new CornerRadius(2),
+            Background = new SolidColorBrush(Color.FromRgb(37, 99, 235)),
+            Visibility = Visibility.Collapsed,
+            IsHitTestVisible = false,
+            Tag = "DropIndicatorRight"
         });
         container.Children.Add(favoriteButton);
         favoriteButton.HorizontalAlignment = HorizontalAlignment.Right;
@@ -405,12 +421,22 @@ public partial class MainWindow : Window
 
     private static void FavoriteTile_DragOver(object sender, DragEventArgs e)
     {
-        if (sender is FrameworkElement tile)
+        if (sender is Grid tile)
         {
-            var highlight = (tile as Grid)?.Children.OfType<Border>().FirstOrDefault(x => Equals(x.Tag, "DropHighlight"));
-            if (highlight is not null)
-                highlight.Visibility = Visibility.Visible;
+            var pointer = e.GetPosition(tile);
+            var insertAfter = pointer.X >= tile.ActualWidth / 2;
+
+            var left = tile.Children.OfType<Border>().FirstOrDefault(x => Equals(x.Tag, "DropIndicatorLeft"));
+            var right = tile.Children.OfType<Border>().FirstOrDefault(x => Equals(x.Tag, "DropIndicatorRight"));
+
+            if (left is not null)
+                left.Visibility = insertAfter ? Visibility.Collapsed : Visibility.Visible;
+            if (right is not null)
+                right.Visibility = insertAfter ? Visibility.Visible : Visibility.Collapsed;
+
+            tile.Background = new SolidColorBrush(Color.FromArgb(12, 37, 99, 235));
         }
+
         e.Effects = e.Data.GetDataPresent(typeof(string)) ? DragDropEffects.Move : DragDropEffects.None;
         e.Handled = true;
     }
@@ -418,35 +444,140 @@ public partial class MainWindow : Window
     private static void FavoriteTile_DragLeave(object sender, DragEventArgs e)
     {
         if (sender is Grid tile)
+            ClearDropIndicator(tile);
+    }
+
+    private static void ClearDropIndicator(Grid tile)
+    {
+        foreach (var tag in new[] { "DropIndicatorLeft", "DropIndicatorRight" })
         {
-            var highlight = tile.Children.OfType<Border>().FirstOrDefault(x => Equals(x.Tag, "DropHighlight"));
-            if (highlight is not null)
-                highlight.Visibility = Visibility.Collapsed;
+            var indicator = tile.Children.OfType<Border>().FirstOrDefault(x => Equals(x.Tag, tag));
+            if (indicator is not null)
+                indicator.Visibility = Visibility.Collapsed;
         }
+
+        tile.Background = Brushes.Transparent;
     }
 
     private void FavoriteTile_Drop(object sender, DragEventArgs e)
     {
-        if (sender is not FrameworkElement target || target.Tag is not string targetId ||
+        if (sender is not Grid target || target.Tag is not string targetId ||
             !e.Data.GetDataPresent(typeof(string)) || e.Data.GetData(typeof(string)) is not string sourceId ||
             sourceId == targetId)
             return;
 
         var sourceIndex = _userSettings.FavoriteIds.IndexOf(sourceId);
         var targetIndex = _userSettings.FavoriteIds.IndexOf(targetId);
-        if (sourceIndex < 0 || targetIndex < 0) return;
+        if (sourceIndex < 0 || targetIndex < 0)
+            return;
+
+        // The pointer's half of the target card defines the exact insertion side.
+        var insertAfter = e.GetPosition(target).X >= target.ActualWidth / 2;
+        var insertionIndex = targetIndex + (insertAfter ? 1 : 0);
+
+        // Capture current on-screen positions before changing the collection.
+        var oldPositions = GetFavoriteTilePositions();
 
         _userSettings.FavoriteIds.RemoveAt(sourceIndex);
-        _userSettings.FavoriteIds.Insert(targetIndex, sourceId);
-        if (sender is Grid targetTile)
-        {
-            var highlight = targetTile.Children.OfType<Border>().FirstOrDefault(x => Equals(x.Tag, "DropHighlight"));
-            if (highlight is not null)
-                highlight.Visibility = Visibility.Collapsed;
-        }
+        if (sourceIndex < insertionIndex)
+            insertionIndex--;
+
+        insertionIndex = Math.Clamp(insertionIndex, 0, _userSettings.FavoriteIds.Count);
+        _userSettings.FavoriteIds.Insert(insertionIndex, sourceId);
+
+        ClearDropIndicator(target);
         _userSettings.Save();
         RefreshView();
+        AnimateFavoriteReorder(oldPositions);
         e.Handled = true;
+    }
+
+    private Dictionary<string, Point> GetFavoriteTilePositions()
+    {
+        var positions = new Dictionary<string, Point>();
+        FavoritesList.UpdateLayout();
+
+        for (var i = 0; i < FavoritesList.Items.Count; i++)
+        {
+            if (FavoritesList.ItemContainerGenerator.ContainerFromIndex(i) is not DependencyObject container)
+                continue;
+
+            var tile = FindVisualChild<Grid>(container);
+            if (tile?.Tag is not string id)
+                continue;
+
+            try
+            {
+                positions[id] = tile.TransformToAncestor(FavoritesList).Transform(new Point(0, 0));
+            }
+            catch (InvalidOperationException)
+            {
+                // A container that is not connected to the visual tree is skipped.
+            }
+        }
+
+        return positions;
+    }
+
+    private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
+    {
+        var count = VisualTreeHelper.GetChildrenCount(parent);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T match)
+                return match;
+
+            var nested = FindVisualChild<T>(child);
+            if (nested is not null)
+                return nested;
+        }
+
+        return null;
+    }
+
+    private void AnimateFavoriteReorder(IReadOnlyDictionary<string, Point> oldPositions)
+    {
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            FavoritesList.UpdateLayout();
+            var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
+            var duration = TimeSpan.FromMilliseconds(280);
+
+            for (var i = 0; i < FavoritesList.Items.Count; i++)
+            {
+                if (FavoritesList.ItemContainerGenerator.ContainerFromIndex(i) is not DependencyObject container)
+                    continue;
+
+                var tile = FindVisualChild<Grid>(container);
+                if (tile?.Tag is not string id ||
+                    !oldPositions.TryGetValue(id, out var oldPoint))
+                    continue;
+
+                Point newPoint;
+                try
+                {
+                    newPoint = tile.TransformToAncestor(FavoritesList).Transform(new Point(0, 0));
+                }
+                catch (InvalidOperationException)
+                {
+                    continue;
+                }
+
+                var offsetX = oldPoint.X - newPoint.X;
+                var offsetY = oldPoint.Y - newPoint.Y;
+                if (Math.Abs(offsetX) < 0.5 && Math.Abs(offsetY) < 0.5)
+                    continue;
+
+                var transform = new TranslateTransform(offsetX, offsetY);
+                tile.RenderTransform = transform;
+
+                var moveX = new DoubleAnimation(0, duration) { EasingFunction = easing };
+                var moveY = new DoubleAnimation(0, duration) { EasingFunction = easing };
+                transform.BeginAnimation(TranslateTransform.XProperty, moveX);
+                transform.BeginAnimation(TranslateTransform.YProperty, moveY);
+            }
+        }));
     }
 
     private void ToggleFavorite(SettingEntry entry)
