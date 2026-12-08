@@ -19,6 +19,10 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<UIElement> _favoriteTiles = new();
     private string? _selectedCategory;
     private Point _dragStartPoint;
+    private Point _dragGrabOffset;
+    private Grid? _dragSourceTile;
+    private FavoriteTileAdorner? _favoriteTileAdorner;
+    private AdornerLayer? _favoriteAdornerLayer;
     private DispatcherTimer? _favoriteAnimationTimer;
     private readonly List<(FrameworkElement Tile, TranslateTransform Transform)> _activeFavoriteTransforms = new();
 
@@ -449,11 +453,49 @@ public partial class MainWindow : Window
             Math.Abs(current.Y - _dragStartPoint.Y) < SystemParameters.MinimumVerticalDragDistance)
             return;
 
-        DragDrop.DoDragDrop(tile, entryId, DragDropEffects.Move);
+        _dragSourceTile = tile as Grid;
+        if (_dragSourceTile is not null)
+        {
+            _dragGrabOffset = e.GetPosition(_dragSourceTile);
+            _favoriteAdornerLayer = AdornerLayer.GetAdornerLayer(FavoritesList);
+            if (_favoriteAdornerLayer is not null)
+            {
+                _favoriteTileAdorner = new FavoriteTileAdorner(FavoritesList, _dragSourceTile);
+                _favoriteAdornerLayer.Add(_favoriteTileAdorner);
+                _favoriteTileAdorner.SetPosition(
+                    e.GetPosition(FavoritesList).X - _dragGrabOffset.X,
+                    e.GetPosition(FavoritesList).Y - _dragGrabOffset.Y);
+                _dragSourceTile.Opacity = 0.25;
+            }
+        }
+
+        try
+        {
+            DragDrop.DoDragDrop(tile, entryId, DragDropEffects.Move);
+        }
+        finally
+        {
+            if (_dragSourceTile is not null)
+                _dragSourceTile.Opacity = 1.0;
+            if (_favoriteTileAdorner is not null && _favoriteAdornerLayer is not null)
+                _favoriteAdornerLayer.Remove(_favoriteTileAdorner);
+            _favoriteTileAdorner = null;
+            _favoriteAdornerLayer = null;
+            _dragSourceTile = null;
+        }
     }
 
-    private static void FavoriteTile_DragOver(object sender, DragEventArgs e)
+    private void FavoriteTile_DragOver(object sender, DragEventArgs e)
     {
+        if (_favoriteTileAdorner is not null)
+        {
+            var pointer = e.GetPosition(FavoritesList);
+            _favoriteTileAdorner.SetPosition(
+                pointer.X - _dragGrabOffset.X,
+                pointer.Y - _dragGrabOffset.Y);
+            _favoriteAdornerLayer?.Update(FavoritesList);
+        }
+
         if (sender is Grid tile)
         {
             var pointer = e.GetPosition(tile);
@@ -587,8 +629,8 @@ public partial class MainWindow : Window
         {
             FavoritesList.UpdateLayout();
 
-            const double neighborDurationMs = 420;
-            const double movingDurationMs = 520;
+            const double neighborDurationMs = 840;
+            const double movingDurationMs = 1040;
             var animatedTiles = new List<(FrameworkElement Tile, TranslateTransform Transform,
                 double OffsetX, double OffsetY, double DurationMs)>();
 
@@ -708,5 +750,46 @@ public partial class MainWindow : Window
                 $"Windows could not open '{entry.Name}'.\n\nCommand: {entry.Command}\n\n{ex.Message}",
                 "Controlix – Launch failed", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+    }
+}
+
+internal sealed class FavoriteTileAdorner : Adorner
+{
+    private readonly VisualBrush _visualBrush;
+    private readonly double _width;
+    private readonly double _height;
+    private double _left;
+    private double _top;
+
+    public FavoriteTileAdorner(UIElement adornedElement, UIElement visual)
+        : base(adornedElement)
+    {
+        _width = visual.RenderSize.Width;
+        _height = visual.RenderSize.Height;
+        _visualBrush = new VisualBrush(visual)
+        {
+            Stretch = Stretch.Fill,
+            Opacity = 0.96,
+            AlignmentX = AlignmentX.Left,
+            AlignmentY = AlignmentY.Top
+        };
+        IsHitTestVisible = false;
+        SnapsToDevicePixels = true;
+    }
+
+    public void SetPosition(double left, double top)
+    {
+        _left = left;
+        _top = top;
+        InvalidateVisual();
+    }
+
+    protected override void OnRender(DrawingContext drawingContext)
+    {
+        base.OnRender(drawingContext);
+        drawingContext.DrawRectangle(
+            _visualBrush,
+            new Pen(new SolidColorBrush(Color.FromArgb(90, 37, 99, 235)), 1.5),
+            new Rect(_left, _top, _width, _height));
     }
 }
