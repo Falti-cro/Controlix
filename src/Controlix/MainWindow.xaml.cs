@@ -132,6 +132,16 @@ public partial class MainWindow : Window
         };
     }
 
+    private static string EntryTypeLabel(string kind) => kind switch
+    {
+        "URI" => "SETTINGS",
+        "CPL" => "CLASSIC",
+        "MSC" => "CONSOLE",
+        "Shell" => "SHELL",
+        "EXE" => "UTILITY",
+        _ => "COMMAND"
+    };
+
     private static string EntryGlyph(SettingEntry entry) => entry.Id switch
     {
         "display" or "display-advanced" => "\uE7F4",
@@ -182,7 +192,7 @@ public partial class MainWindow : Window
     private void HomeButton_Click(object sender, RoutedEventArgs e)
     {
         _selectedCategory = null;
-        PageTitle.Text = "Your Windows, at a glance";
+        PageTitle.Text = "Windows. Under Control.";
         PageSubtitle.Text = "The settings you use most, all in one place.";
         SearchBox.Clear();
         RefreshView();
@@ -311,6 +321,21 @@ public partial class MainWindow : Window
             MaxHeight = 32,
             TextTrimming = TextTrimming.CharacterEllipsis,
             Margin = new Thickness(0, 5, 0, 0)
+        });
+        textPanel.Children.Add(new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(239, 246, 255)),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(6, 2, 6, 2),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 6, 0, 0),
+            Child = new TextBlock
+            {
+                Text = EntryTypeLabel(entry.Kind),
+                FontSize = 9,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(Color.FromRgb(37, 99, 235))
+            }
         });
         textPanel.Children.Add(new TextBlock
         {
