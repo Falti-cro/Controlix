@@ -11,6 +11,10 @@ public partial class MainWindow : Window
     private readonly UserSettings _userSettings = UserSettings.Load();
     private string? _selectedCategory;
 
+    private static readonly Brush IconBlue = new SolidColorBrush(Color.FromRgb(37, 99, 235));
+    private static readonly Brush TextDark = new SolidColorBrush(Color.FromRgb(23, 32, 51));
+    private static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(100, 116, 139));
+
     public MainWindow()
     {
         InitializeComponent();
@@ -25,19 +29,87 @@ public partial class MainWindow : Window
 
         foreach (var category in categories)
         {
+            var glyph = new TextBlock
+            {
+                Text = CategoryGlyph(category),
+                FontFamily = new FontFamily("Segoe MDL2 Assets"),
+                FontSize = 16,
+                Width = 25,
+                VerticalAlignment = VerticalAlignment.Center,
+                Foreground = new SolidColorBrush(Color.FromRgb(147, 197, 253))
+            };
+            var label = new TextBlock
+            {
+                Text = category,
+                VerticalAlignment = VerticalAlignment.Center,
+                Foreground = new SolidColorBrush(Color.FromRgb(203, 213, 225))
+            };
+            var content = new StackPanel { Orientation = Orientation.Horizontal, Children = { glyph, label } };
             var button = new Button
             {
-                Content = category,
+                Content = content,
                 Tag = category,
                 HorizontalContentAlignment = HorizontalAlignment.Left,
                 Background = Brushes.Transparent,
-                Foreground = new SolidColorBrush(Color.FromRgb(203, 213, 225)),
+                Foreground = Brushes.White,
+                Padding = new Thickness(8, 8, 6, 8),
                 Margin = new Thickness(0, 2, 0, 2)
             };
             button.Click += CategoryButton_Click;
             CategoryList.Items.Add(button);
         }
     }
+
+    private static string CategoryGlyph(string category) => category switch
+    {
+        "Accounts" => "\uE77B",
+        "Administration" => "\uE713",
+        "Apps" => "\uE71D",
+        "Devices" => "\uE7F4",
+        "Files & folders" => "\uE8B7",
+        "Hardware" => "\uE950",
+        "Network" => "\uE968",
+        "Privacy" => "\uE72E",
+        "Security" => "\uE72E",
+        "System" => "\uE770",
+        _ => "\uE10F"
+    };
+
+    private static string EntryGlyph(SettingEntry entry) => entry.Id switch
+    {
+        "display" => "\uE7F4",
+        "sound" or "sound-classic" => "\uE767",
+        "notifications" => "\uE7F4",
+        "power" => "\uEBA5",
+        "storage" or "disk-management" => "\uEDA2",
+        "about" or "system-information" => "\uE946",
+        "bluetooth" => "\uE702",
+        "printers" => "\uE749",
+        "mouse" or "mouse-classic" => "\uE962",
+        "keyboard" => "\uE765",
+        "network" or "wifi" or "network-connections" => "\uE968",
+        "vpn" or "proxy" => "\uE774",
+        "apps" or "startup" or "default-apps" => "\uE71D",
+        "accounts" or "signin" => "\uE77B",
+        "privacy" => "\uE72E",
+        "windows-security" => "\uE83D",
+        "control-panel" => "\uE713",
+        "programs" => "\uE74C",
+        "date-time" => "\uE787",
+        "region" => "\uE909",
+        "system-properties" => "\uE770",
+        "device-manager" => "\uE950",
+        "services" => "\uE90F",
+        "event-viewer" => "\uE9D9",
+        "task-scheduler" => "\uE823",
+        "computer-management" => "\uE7F4",
+        "registry-editor" => "\uE943",
+        "resource-monitor" => "\uE9D9",
+        "task-manager" => "\uE9D9",
+        "startup-folder" or "common-startup" or "sendto" => "\uE8B7",
+        "fonts" => "\uE8D2",
+        _ => CategoryGlyph(entry.Category)
+    };
 
     private void CategoryButton_Click(object sender, RoutedEventArgs e)
     {
@@ -46,6 +118,7 @@ public partial class MainWindow : Window
             _selectedCategory = category;
             PageTitle.Text = category;
             PageSubtitle.Text = $"Settings and tools in {category}.";
+            SearchBox.Clear();
             RefreshView();
         }
     }
@@ -63,9 +136,26 @@ public partial class MainWindow : Window
 
     private void RefreshView()
     {
-        var query = SearchBox?.Text?.Trim() ?? string.Empty;
-        var entries = SettingsCatalog.All.AsEnumerable();
+        if (FavoritesList is null) return;
 
+        var query = SearchBox?.Text?.Trim() ?? string.Empty;
+        var isHome = _selectedCategory is null && string.IsNullOrWhiteSpace(query);
+
+        if (isHome)
+        {
+            var favorites = SettingsCatalog.All
+                .Where(x => _userSettings.FavoriteIds.Contains(x.Id))
+                .OrderBy(x => x.Name).ToList();
+
+            FavoritesList.ItemsSource = favorites.Select(x => CreateTile(x, true)).ToList();
+            FavoritesHeader.Visibility = Visibility.Visible;
+            AllHeader.Visibility = Visibility.Collapsed;
+            SettingsList.Visibility = Visibility.Collapsed;
+            StatusText.Text = $"{favorites.Count} favorites";
+            return;
+        }
+
+        var entries = SettingsCatalog.All.AsEnumerable();
         if (!string.IsNullOrWhiteSpace(_selectedCategory))
             entries = entries.Where(x => x.Category == _selectedCategory);
 
@@ -77,75 +167,103 @@ public partial class MainWindow : Window
                 x.Command.Contains(query, StringComparison.OrdinalIgnoreCase));
 
         var filtered = entries.OrderBy(x => x.Name).ToList();
-        var favorites = filtered.Where(x => _userSettings.FavoriteIds.Contains(x.Id)).ToList();
-        FavoritesList.ItemsSource = favorites.Select(CreateTile).ToList();
-        SettingsList.ItemsSource = filtered.Select(CreateTile).ToList();
-        FavoritesHeader.Visibility = string.IsNullOrWhiteSpace(query) && _selectedCategory is null
-            ? Visibility.Visible : Visibility.Collapsed;
-        AllHeader.Text = string.IsNullOrWhiteSpace(query) ? "ALL SETTINGS" : $"SEARCH RESULTS ({filtered.Count})";
-        StatusText.Text = $"{filtered.Count} destinations  •  {favorites.Count} favorites";
+        FavoritesList.ItemsSource = new List<UIElement>();
+        FavoritesHeader.Visibility = Visibility.Collapsed;
+        AllHeader.Visibility = Visibility.Visible;
+        SettingsList.Visibility = Visibility.Visible;
+        AllHeader.Text = string.IsNullOrWhiteSpace(query) ? "SETTINGS" : $"SEARCH RESULTS ({filtered.Count})";
+        SettingsList.ItemsSource = filtered.Select(x => CreateTile(x, false)).ToList();
+        StatusText.Text = $"{filtered.Count} destinations";
     }
 
-    private UIElement CreateTile(SettingEntry entry)
+    private UIElement CreateTile(SettingEntry entry, bool favoriteView)
     {
         var isFavorite = _userSettings.FavoriteIds.Contains(entry.Id);
-        var panel = new StackPanel { Margin = new Thickness(0) };
-        panel.Children.Add(new TextBlock
+        var icon = new TextBlock
+        {
+            Text = EntryGlyph(entry),
+            FontFamily = new FontFamily("Segoe MDL2 Assets"),
+            FontSize = 25,
+            Foreground = IconBlue,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var iconPlate = new Border
+        {
+            Width = 44,
+            Height = 44,
+            CornerRadius = new CornerRadius(10),
+            Background = new SolidColorBrush(Color.FromRgb(239, 246, 255)),
+            Child = icon,
+            Margin = new Thickness(0, 0, 12, 0)
+        };
+
+        var textPanel = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        textPanel.Children.Add(new TextBlock
         {
             Text = entry.Name,
             FontWeight = FontWeights.SemiBold,
             FontSize = 14,
-            Foreground = new SolidColorBrush(Color.FromRgb(23, 32, 51)),
+            Foreground = TextDark,
             TextWrapping = TextWrapping.Wrap
         });
-        panel.Children.Add(new TextBlock
+        textPanel.Children.Add(new TextBlock
         {
             Text = entry.Description,
             FontSize = 11,
-            Foreground = new SolidColorBrush(Color.FromRgb(100, 116, 139)),
+            Foreground = Muted,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 5, 0, 0)
         });
-        panel.Children.Add(new TextBlock
+        textPanel.Children.Add(new TextBlock
         {
             Text = entry.Category,
             FontSize = 10,
-            Foreground = new SolidColorBrush(Color.FromRgb(37, 99, 235)),
-            Margin = new Thickness(0, 8, 0, 0)
+            Foreground = IconBlue,
+            Margin = new Thickness(0, 7, 0, 0)
         });
 
+        var body = new StackPanel { Orientation = Orientation.Horizontal, Children = { iconPlate, textPanel } };
         var launch = new Button
         {
-            Content = panel,
+            Content = body,
             Width = 205,
             Height = 112,
             Margin = new Thickness(0, 0, 12, 12),
-            Padding = new Thickness(13),
+            Padding = new Thickness(12),
             Background = Brushes.White,
             HorizontalContentAlignment = HorizontalAlignment.Left,
-            VerticalContentAlignment = VerticalAlignment.Top,
+            VerticalContentAlignment = VerticalAlignment.Center,
             ToolTip = $"Open {entry.Name}\n{entry.Command}"
         };
         launch.Click += (_, _) => LaunchEntry(entry);
 
-        var favorite = new Button
+        var overflow = new Button
         {
-            Content = isFavorite ? "★" : "☆",
-            Width = 28,
-            Height = 26,
+            Content = "···",
+            FontSize = 16,
+            FontWeight = FontWeights.Bold,
+            Width = 26,
+            Height = 24,
             Padding = new Thickness(0),
-            Margin = new Thickness(0, 0, 0, 0),
             Background = Brushes.Transparent,
-            Foreground = new SolidColorBrush(Color.FromRgb(37, 99, 235)),
-            ToolTip = isFavorite ? "Remove from favorites" : "Add to favorites"
+            Foreground = Muted,
+            ToolTip = "More options"
         };
-        favorite.Click += (_, _) => ToggleFavorite(entry);
+        var menu = new ContextMenu();
+        var favoriteItem = new MenuItem { Header = isFavorite ? "Remove from favorites" : "Add to favorites" };
+        favoriteItem.Click += (_, _) => ToggleFavorite(entry);
+        var openItem = new MenuItem { Header = "Open" };
+        openItem.Click += (_, _) => LaunchEntry(entry);
+        menu.Items.Add(openItem);
+        menu.Items.Add(favoriteItem);
+        overflow.Click += (_, _) => menu.IsOpen = true;
 
         var container = new Grid { Width = 217, Height = 124 };
         container.Children.Add(launch);
-        container.Children.Add(favorite);
-        favorite.HorizontalAlignment = HorizontalAlignment.Right;
-        favorite.VerticalAlignment = VerticalAlignment.Top;
+        container.Children.Add(overflow);
+        overflow.HorizontalAlignment = HorizontalAlignment.Right;
+        overflow.VerticalAlignment = VerticalAlignment.Top;
         return container;
     }
 
