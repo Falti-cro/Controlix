@@ -231,7 +231,6 @@ public static class SettingsCatalog
         new("mmc-adsi", "ADSI Edit", "Administration", "Active Directory editor (RSAT)", "adsiedit.msc", "MSC"),
         new("exe-terminal", "Windows Terminal", "Administration", "Windows Terminal if installed", "wt.exe", "EXE"),
         new("exe-notepad", "Notepad", "Apps", "Open Notepad", "notepad.exe", "EXE"),
-        new("exe-paint", "Paint", "Apps", "Open Paint", "mspaint.exe", "EXE"),
         new("exe-calc", "Calculator", "Apps", "Open Calculator", "calc.exe", "EXE"),
         new("exe-snipping", "Snipping Tool", "Apps", "Capture screenshots", "snippingtool.exe", "EXE"),
         new("exe-osk", "On-Screen Keyboard", "Accessibility", "On-screen keyboard", "osk.exe", "EXE"),
