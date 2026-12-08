@@ -182,7 +182,14 @@ public partial class MainWindow : Window
         RefreshView();
     }
 
-    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => RefreshView();
+    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (SearchPlaceholder is not null)
+            SearchPlaceholder.Visibility = string.IsNullOrEmpty(SearchBox.Text)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        RefreshView();
+    }
 
     private void RefreshView()
     {
@@ -313,7 +320,13 @@ public partial class MainWindow : Window
         };
         favoriteButton.Click += (_, e) => { e.Handled = true; ToggleFavorite(entry); };
 
-        var container = new Grid { Width = 250, Height = 136, Tag = entry.Id };
+        var container = new Grid
+        {
+            Width = 266,
+            Height = 140,
+            Tag = entry.Id,
+            Background = Brushes.Transparent
+        };
         container.Children.Add(launch);
         container.Children.Add(favoriteButton);
         favoriteButton.HorizontalAlignment = HorizontalAlignment.Right;
@@ -326,6 +339,7 @@ public partial class MainWindow : Window
             container.PreviewMouseLeftButtonDown += FavoriteTile_MouseLeftButtonDown;
             container.PreviewMouseMove += FavoriteTile_MouseMove;
             container.DragOver += FavoriteTile_DragOver;
+            container.DragLeave += FavoriteTile_DragLeave;
             container.Drop += FavoriteTile_Drop;
             container.ToolTip = "Drag to rearrange favorites";
             container.Cursor = Cursors.SizeAll;
@@ -355,8 +369,16 @@ public partial class MainWindow : Window
 
     private static void FavoriteTile_DragOver(object sender, DragEventArgs e)
     {
+        if (sender is FrameworkElement tile)
+            tile.Background = new SolidColorBrush(Color.FromRgb(219, 234, 254));
         e.Effects = e.Data.GetDataPresent(typeof(string)) ? DragDropEffects.Move : DragDropEffects.None;
         e.Handled = true;
+    }
+
+    private static void FavoriteTile_DragLeave(object sender, DragEventArgs e)
+    {
+        if (sender is FrameworkElement tile)
+            tile.Background = Brushes.Transparent;
     }
 
     private void FavoriteTile_Drop(object sender, DragEventArgs e)
@@ -372,6 +394,8 @@ public partial class MainWindow : Window
 
         _userSettings.FavoriteIds.RemoveAt(sourceIndex);
         _userSettings.FavoriteIds.Insert(targetIndex, sourceId);
+        if (sender is FrameworkElement targetTile)
+            targetTile.Background = Brushes.Transparent;
         _userSettings.Save();
         RefreshView();
         e.Handled = true;
