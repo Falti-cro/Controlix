@@ -541,6 +541,11 @@ public partial class MainWindow : Window
 
     private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
     {
+        // ItemsControl treats UIElement items as their own containers.
+        // FavoritesList contains Grid instances directly, so check the root first.
+        if (parent is T match)
+            return match;
+
         var count = VisualTreeHelper.GetChildrenCount(parent);
         for (var i = 0; i < count; i++)
         {
