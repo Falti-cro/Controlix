@@ -766,8 +766,22 @@ internal sealed class FavoriteTileAdorner : Adorner
     {
         _width = visual.RenderSize.Width;
         _height = visual.RenderSize.Height;
-        _visualBrush = new VisualBrush(visual)
+        var pixelWidth = Math.Max(1, (int)Math.Ceiling(_width));
+        var pixelHeight = Math.Max(1, (int)Math.Ceiling(_height));
+        var snapshot = new RenderTargetBitmap(
+            pixelWidth, pixelHeight, 96, 96, PixelFormats.Pbgra32);
+        snapshot.Render(visual);
+        snapshot.Freeze();
+
+        _visualBrush = new VisualBrush
         {
+            Visual = new Image
+            {
+                Source = snapshot,
+                Width = _width,
+                Height = _height,
+                Stretch = Stretch.Fill
+            },
             Stretch = Stretch.Fill,
             Opacity = 0.96,
             AlignmentX = AlignmentX.Left,
