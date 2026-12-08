@@ -246,6 +246,7 @@ public partial class MainWindow : Window
         var textPanel = new StackPanel
         {
             VerticalAlignment = VerticalAlignment.Center,
+            Width = 132,
             MinWidth = 0
         };
         textPanel.Children.Add(new TextBlock
