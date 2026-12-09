@@ -17,6 +17,7 @@ namespace Controlix;
 public partial class MainWindow : Window
 {
     private readonly UserSettings _userSettings = UserSettings.Load();
+    private readonly TweakService _tweakService = new();
     private readonly ObservableCollection<UIElement> _favoriteTiles = new();
     private string? _selectedCategory;
     private Point _dragStartPoint;
@@ -77,6 +78,34 @@ public partial class MainWindow : Window
             button.Click += CategoryButton_Click;
             CategoryList.Items.Add(button);
         }
+
+        var tweakGlyph = new TextBlock
+        {
+            Text = "\\uE713",
+            FontFamily = new FontFamily("Segoe MDL2 Assets"),
+            FontSize = 16,
+            Width = 25,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = new SolidColorBrush(Color.FromRgb(147, 197, 253))
+        };
+        var tweakLabel = new TextBlock
+        {
+            Text = "Windows Tweaks",
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = new SolidColorBrush(Color.FromRgb(203, 213, 225))
+        };
+        var tweakButton = new Button
+        {
+            Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { tweakGlyph, tweakLabel } },
+            Tag = "Windows Tweaks",
+            HorizontalContentAlignment = HorizontalAlignment.Left,
+            Background = Brushes.Transparent,
+            Foreground = Brushes.White,
+            Padding = new Thickness(8, 8, 6, 8),
+            Margin = new Thickness(0, 10, 0, 2)
+        };
+        tweakButton.Click += CategoryButton_Click;
+        CategoryList.Items.Add(tweakButton);
     }
 
     private static string CategoryGlyph(string category) => category switch
@@ -191,7 +220,9 @@ public partial class MainWindow : Window
         {
             _selectedCategory = category;
             PageTitle.Text = category;
-            PageSubtitle.Text = $"Settings and tools in {category}.";
+            PageSubtitle.Text = category == "Windows Tweaks"
+                ? "Carefully selected Windows customizations with backup and restore."
+                : $"Settings and tools in {category}.";
             SearchBox.Clear();
             RefreshView();
         }
@@ -227,6 +258,20 @@ public partial class MainWindow : Window
         var query = SearchBox?.Text?.Trim() ?? string.Empty;
         var isHome = _selectedCategory is null && string.IsNullOrWhiteSpace(query);
 
+        if (_selectedCategory == "Windows Tweaks")
+        {
+            _favoriteTiles.Clear();
+            FavoritesHeader.Visibility = Visibility.Collapsed;
+            FavoritesList.Visibility = Visibility.Collapsed;
+            AllHeader.Visibility = Visibility.Collapsed;
+            SettingsList.Visibility = Visibility.Collapsed;
+            TweakPanel.Visibility = Visibility.Visible;
+            BuildTweakItems(query);
+            StatusText.Text = $"{TweakCatalog.All.Count} Windows tweaks";
+            return;
+        }
+
+        TweakPanel.Visibility = Visibility.Collapsed;
         if (isHome)
         {
             var favorites = _userSettings.FavoriteIds
@@ -263,9 +308,140 @@ public partial class MainWindow : Window
         FavoritesList.Visibility = Visibility.Collapsed;
         AllHeader.Visibility = Visibility.Visible;
         SettingsList.Visibility = Visibility.Visible;
+        TweakPanel.Visibility = Visibility.Collapsed;
         AllHeader.Text = string.IsNullOrWhiteSpace(query) ? "SETTINGS" : $"SEARCH RESULTS ({filtered.Count})";
         SettingsList.ItemsSource = filtered.Select(x => CreateTile(x, false)).ToList();
         StatusText.Text = $"{filtered.Count} destinations";
+    }
+
+    private void BuildTweakItems(string query)
+    {
+        TweakItems.Children.Clear();
+
+        var tweaks = TweakCatalog.All.Where(t =>
+            string.IsNullOrWhiteSpace(query) ||
+            t.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            t.Description.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            t.ValueName.Contains(query, StringComparison.OrdinalIgnoreCase));
+
+        foreach (var tweak in tweaks)
+        {
+            bool? state;
+            try
+            {
+                state = _tweakService.ReadState(tweak);
+            }
+            catch
+            {
+                state = null;
+            }
+
+            var stateText = state switch
+            {
+                true => "ON",
+                false => "OFF",
+                _ => "CUSTOM / NOT SET"
+            };
+
+            var name = new TextBlock
+            {
+                Text = tweak.Name,
+                FontSize = 15,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = TextDark
+            };
+            var description = new TextBlock
+            {
+                Text = tweak.Description,
+                FontSize = 12,
+                Foreground = Muted,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 4, 12, 0)
+            };
+            var registry = new TextBlock
+            {
+                Text = $"HKCU\\{tweak.RegistryPath}\\{tweak.ValueName}  •  {stateText}",
+                FontSize = 10,
+                Foreground = Muted,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 6, 0, 0)
+            };
+
+            var toggle = new CheckBox
+            {
+                Content = state == true ? "Enabled" : "Disabled",
+                IsChecked = state == true,
+                VerticalAlignment = VerticalAlignment.Center,
+                MinWidth = 94,
+                FontWeight = FontWeights.SemiBold
+            };
+            toggle.Click += (_, _) =>
+            {
+                try
+                {
+                    _tweakService.SetEnabled(tweak, toggle.IsChecked == true);
+                    BuildTweakItems(SearchBox.Text.Trim());
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, ex.Message, "Could not apply tweak",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                    BuildTweakItems(SearchBox.Text.Trim());
+                }
+            };
+
+            var restore = new Button
+            {
+                Content = "Restore original",
+                Padding = new Thickness(10, 5, 10, 5),
+                Margin = new Thickness(8, 0, 0, 0),
+                IsEnabled = _tweakService.HasBackup(tweak.Id),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            restore.Click += (_, _) =>
+            {
+                try
+                {
+                    _tweakService.Restore(tweak);
+                    BuildTweakItems(SearchBox.Text.Trim());
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, ex.Message, "Could not restore original value",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            };
+
+            var actions = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center,
+                Children = { toggle, restore }
+            };
+            var content = new StackPanel
+            {
+                Margin = new Thickness(14, 11, 14, 11),
+                Children = { name, description, registry }
+            };
+            var row = new Grid();
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(content, 0);
+            Grid.SetColumn(actions, 1);
+            row.Children.Add(content);
+            row.Children.Add(actions);
+
+            var card = new Border
+            {
+                Background = Brushes.White,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(226, 232, 240)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(10),
+                Margin = new Thickness(0, 0, 0, 10),
+                Child = row
+            };
+            TweakItems.Children.Add(card);
+        }
     }
 
     private void LoadSidebarMascot()
