@@ -262,18 +262,15 @@ public partial class MainWindow : Window
 
     private void LoadSidebarMascot()
     {
-        var mascotPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Controlix-Mascot.png");
-        if (!File.Exists(mascotPath))
-        {
-            ControlixMascot.Visibility = Visibility.Collapsed;
-            return;
-        }
-
         try
         {
+            // The mascot is compiled into the application assembly as a WPF Resource.
+            // No loose PNG file is needed beside the executable.
             var bitmap = new BitmapImage();
             bitmap.BeginInit();
-            bitmap.UriSource = new Uri(mascotPath, UriKind.Absolute);
+            bitmap.UriSource = new Uri(
+                "pack://application:,,,/Assets/Controlix-Mascot.png",
+                UriKind.Absolute);
             bitmap.CacheOption = BitmapCacheOption.OnLoad;
             bitmap.CreateOptions = BitmapCreateOptions.PreservePixelFormat;
             bitmap.EndInit();
