@@ -219,6 +219,11 @@ public partial class MainWindow : Window
     {
         if (FavoritesList is null) return;
 
+        // A category/search navigation can replace the favorite tiles while
+        // their drag visuals are still attached to the FavoritesList.
+        // Remove those visuals before the collection is cleared or hidden.
+        CleanupFavoriteDragVisuals();
+
         var query = SearchBox?.Text?.Trim() ?? string.Empty;
         var isHome = _selectedCategory is null && string.IsNullOrWhiteSpace(query);
 
@@ -473,18 +478,7 @@ public partial class MainWindow : Window
         }
         finally
         {
-            if (_dragSourceTile is not null)
-                _dragSourceTile.Opacity = 1.0;
-
-            // DragOver can visit several tiles. Clear every target, not only
-            // the tile that ultimately received Drop, so no drop visuals remain.
-            ClearAllDropIndicators();
-
-            if (_favoriteTileAdorner is not null && _favoriteAdornerLayer is not null)
-                _favoriteAdornerLayer.Remove(_favoriteTileAdorner);
-            _favoriteTileAdorner = null;
-            _favoriteAdornerLayer = null;
-            _dragSourceTile = null;
+            CleanupFavoriteDragVisuals();
         }
     }
 
@@ -541,6 +535,22 @@ public partial class MainWindow : Window
     {
         foreach (var tile in _favoriteTiles.OfType<Grid>())
             ClearDropIndicator(tile);
+    }
+
+    private void CleanupFavoriteDragVisuals()
+    {
+        // Clear indicators while their original tile elements are still reachable.
+        ClearAllDropIndicators();
+
+        if (_dragSourceTile is not null)
+            _dragSourceTile.Opacity = 1.0;
+
+        if (_favoriteTileAdorner is not null && _favoriteAdornerLayer is not null)
+            _favoriteAdornerLayer.Remove(_favoriteTileAdorner);
+
+        _favoriteTileAdorner = null;
+        _favoriteAdornerLayer = null;
+        _dragSourceTile = null;
     }
 
     private void FavoriteTile_Drop(object sender, DragEventArgs e)
