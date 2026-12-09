@@ -36,6 +36,11 @@ public static class TweakCatalog
             ExplorerAdvanced, "Start_TrackDocs", 0, 1, "DWord", "Sign out and back in if the change is not reflected immediately."),
         new("explorer-color-compression", "Show compressed and encrypted files in color",
             "Use color to distinguish compressed and encrypted NTFS files in File Explorer.",
-            ExplorerAdvanced, "ShowCompColor", 1, 0, "DWord", "File Explorer refresh may be required.")
+            ExplorerAdvanced, "ShowCompColor", 1, 0, "DWord", "File Explorer refresh may be required."),
+        new("disable-caps-lock", "Disable Caps Lock",
+            "Disable the Caps Lock key for this Windows installation. Requires administrator approval and a restart.",
+            @"SYSTEM\\CurrentControlSet\\Control\\Keyboard Layout", "Scancode Map",
+            new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0x3A, 0, 0, 0, 0, 0 },
+            Array.Empty<byte>(), "Binary", "Restart Windows to apply the keyboard remapping.", "HKLM")
     ];
 }
