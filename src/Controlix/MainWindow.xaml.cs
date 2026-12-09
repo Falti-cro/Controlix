@@ -371,6 +371,15 @@ public partial class MainWindow : Window
         };
         launch.Click += (_, _) => LaunchEntry(entry);
 
+        var tileContextMenu = new ContextMenu();
+        var runMenuItem = new MenuItem { Header = "Run" };
+        runMenuItem.Click += (_, _) => LaunchEntry(entry);
+        var revealMenuItem = new MenuItem { Header = "Reveal call" };
+        revealMenuItem.Click += (_, _) => ShowRevealCall(entry);
+        tileContextMenu.Items.Add(runMenuItem);
+        tileContextMenu.Items.Add(revealMenuItem);
+        launch.ContextMenu = tileContextMenu;
+
         var favoriteButton = new Button
         {
             Content = new TextBlock
@@ -389,6 +398,7 @@ public partial class MainWindow : Window
             ToolTip = isFavorite ? "Remove from favorites" : "Add to favorites"
         };
         favoriteButton.Click += (_, e) => { e.Handled = true; ToggleFavorite(entry); };
+        favoriteButton.ContextMenu = tileContextMenu;
 
         var container = new Grid
         {
@@ -776,6 +786,114 @@ public partial class MainWindow : Window
         RefreshView();
     }
 
+    private void ShowRevealCall(SettingEntry entry)
+    {
+        var command = entry.Command.Trim();
+        var isShellTarget =
+            command.StartsWith("ms-settings:", StringComparison.OrdinalIgnoreCase) ||
+            command.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) ||
+            command.StartsWith("windowsdefender:", StringComparison.OrdinalIgnoreCase);
+
+        string invocation;
+        if (isShellTarget)
+        {
+            invocation =
+                $"Process.Start(new ProcessStartInfo({System.Text.Json.JsonSerializer.Serialize(command)}) {{ UseShellExecute = true }});";
+        }
+        else
+        {
+            var separator = command.IndexOfAny([' ', '\\t']);
+            var fileName = separator < 0 ? command : command[..separator];
+            var arguments = separator < 0 ? string.Empty : command[(separator + 1)..].Trim();
+            invocation =
+                $"Process.Start(new ProcessStartInfo({System.Text.Json.JsonSerializer.Serialize(fileName)})\\n{{\\n    Arguments = {System.Text.Json.JsonSerializer.Serialize(arguments)},\\n    UseShellExecute = true\\n}});";
+        }
+
+        var revealText =
+            $"SETTING: {entry.Name}\\n" +
+            $"CATEGORY: {entry.Category}\\n" +
+            $"TYPE: {entry.Kind}\\n" +
+            $"CATALOG COMMAND: {command}\\n\\n" +
+            "ACTUAL CONTROLIX INVOCATION (C#):\\n" +
+            invocation + "\\n\\n" +
+            (isShellTarget
+                ? "The complete URI or shell target is passed to Windows ShellExecute."
+                : "Controlix splits the command at the first space: the first part is the executable; the remainder is passed as arguments. Windows resolves the target through ShellExecute. No automatic elevation is requested.");
+
+        var dialog = new Window
+        {
+            Title = $"Reveal call — {entry.Name}",
+            Owner = this,
+            Width = 680,
+            Height = 440,
+            MinWidth = 520,
+            MinHeight = 320,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = new SolidColorBrush(Color.FromRgb(244, 246, 250)),
+            ResizeMode = ResizeMode.CanResize
+        };
+
+        var layout = new Grid { Margin = new Thickness(16) };
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var heading = new TextBlock
+        {
+            Text = "How this destination is launched",
+            FontSize = 17,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = TextDark,
+            Margin = new Thickness(0, 0, 0, 12)
+        };
+        Grid.SetRow(heading, 0);
+        layout.Children.Add(heading);
+
+        var details = new TextBox
+        {
+            Text = revealText,
+            IsReadOnly = true,
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.NoWrap,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            FontFamily = new FontFamily("Consolas"),
+            FontSize = 12,
+            Padding = new Thickness(10),
+            Background = Brushes.White,
+            BorderBrush = new SolidColorBrush(Color.FromRgb(203, 213, 225))
+        };
+        Grid.SetRow(details, 1);
+        layout.Children.Add(details);
+
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 12, 0, 0)
+        };
+        var copyButton = new Button
+        {
+            Content = "Copy text",
+            MinWidth = 100,
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        copyButton.Click += (_, _) =>
+        {
+            Clipboard.SetText(revealText);
+            copyButton.Content = "Copied";
+        };
+        var closeButton = new Button { Content = "Close", MinWidth = 80 };
+        closeButton.Click += (_, _) => dialog.Close();
+        buttons.Children.Add(copyButton);
+        buttons.Children.Add(closeButton);
+        Grid.SetRow(buttons, 2);
+        layout.Children.Add(buttons);
+
+        dialog.Content = layout;
+        dialog.ShowDialog();
+    }
+
     private void LaunchEntry(SettingEntry entry)
     {
         try
@@ -785,7 +903,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             MessageBox.Show(this,
-                $"Windows could not open '{entry.Name}'.\n\nCommand: {entry.Command}\n\n{ex.Message}",
+                $"Windows could not open '{entry.Name}'.\\n\\nCommand: {entry.Command}\\n\\n{ex.Message}",
                 "Controlix – Launch failed", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
