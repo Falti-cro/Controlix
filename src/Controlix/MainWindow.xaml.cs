@@ -239,6 +239,7 @@ public partial class MainWindow : Window
             foreach (var favorite in favorites)
                 _favoriteTiles.Add(CreateTile(favorite, true));
             FavoritesHeader.Visibility = Visibility.Visible;
+            FavoritesList.Visibility = Visibility.Visible;
             AllHeader.Visibility = Visibility.Collapsed;
             SettingsList.Visibility = Visibility.Collapsed;
             StatusText.Text = $"{favorites.Count} favorites";
@@ -259,6 +260,7 @@ public partial class MainWindow : Window
         var filtered = entries.OrderBy(x => x.Name).ToList();
         _favoriteTiles.Clear();
         FavoritesHeader.Visibility = Visibility.Collapsed;
+        FavoritesList.Visibility = Visibility.Collapsed;
         AllHeader.Visibility = Visibility.Visible;
         SettingsList.Visibility = Visibility.Visible;
         AllHeader.Text = string.IsNullOrWhiteSpace(query) ? "SETTINGS" : $"SEARCH RESULTS ({filtered.Count})";
@@ -545,8 +547,25 @@ public partial class MainWindow : Window
         if (_dragSourceTile is not null)
             _dragSourceTile.Opacity = 1.0;
 
-        if (_favoriteTileAdorner is not null && _favoriteAdornerLayer is not null)
-            _favoriteAdornerLayer.Remove(_favoriteTileAdorner);
+        // Remove the tracked adorner and any stale Controlix drag adorner
+        // still registered for FavoritesList (for example after navigation).
+        var layer = _favoriteAdornerLayer ?? AdornerLayer.GetAdornerLayer(FavoritesList);
+        if (_favoriteTileAdorner is not null && layer is not null)
+            layer.Remove(_favoriteTileAdorner);
+
+        if (layer is not null)
+        {
+            var adorners = layer.GetAdorners(FavoritesList);
+            if (adorners is not null)
+            {
+                foreach (var adorner in adorners.OfType<FavoriteTileAdorner>())
+                    layer.Remove(adorner);
+            }
+        }
+
+        // Reset every tile as a safeguard if navigation interrupted a drag.
+        foreach (var tile in _favoriteTiles.OfType<FrameworkElement>())
+            tile.Opacity = 1.0;
 
         _favoriteTileAdorner = null;
         _favoriteAdornerLayer = null;
