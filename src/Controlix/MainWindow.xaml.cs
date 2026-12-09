@@ -744,7 +744,9 @@ public partial class MainWindow : Window
                         allComplete = false;
                 }
 
-                UpdateAnimatedTileHover();
+                // Keep the dragged tile blue for its entire flight, independent
+                // of the pointer position. Other tiles still follow the pointer.
+                UpdateAnimatedTileHover(movingId);
 
                 if (!allComplete)
                     return;
@@ -768,7 +770,7 @@ public partial class MainWindow : Window
         }));
     }
 
-    private void UpdateAnimatedTileHover()
+    private void UpdateAnimatedTileHover(string? movingTileId = null)
     {
         var pointer = Mouse.GetPosition(FavoritesList);
 
@@ -778,20 +780,24 @@ public partial class MainWindow : Window
             if (launch is null)
                 continue;
 
-            Rect bounds;
-            try
+            var isMovingTile = Equals(tile.Tag, movingTileId);
+            var isUnderPointer = false;
+
+            if (!isMovingTile)
             {
-                bounds = tile.TransformToAncestor(FavoritesList)
-                    .TransformBounds(new Rect(new Point(0, 0), tile.RenderSize));
-            }
-            catch (InvalidOperationException)
-            {
-                launch.ClearValue(Control.BackgroundProperty);
-                launch.ClearValue(Control.BorderBrushProperty);
-                continue;
+                try
+                {
+                    var bounds = tile.TransformToAncestor(FavoritesList)
+                        .TransformBounds(new Rect(new Point(0, 0), tile.RenderSize));
+                    isUnderPointer = bounds.Contains(pointer);
+                }
+                catch (InvalidOperationException)
+                {
+                    // The tile is temporarily outside the visual tree.
+                }
             }
 
-            if (bounds.Contains(pointer))
+            if (isMovingTile || isUnderPointer)
             {
                 launch.Background = new SolidColorBrush(Color.FromRgb(191, 219, 254));
                 launch.BorderBrush = new SolidColorBrush(Color.FromRgb(37, 99, 235));
@@ -867,6 +873,14 @@ public partial class MainWindow : Window
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Background = new SolidColorBrush(Color.FromRgb(244, 246, 250)),
             ResizeMode = ResizeMode.CanResize
+        };
+        dialog.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape)
+                return;
+
+            e.Handled = true;
+            dialog.Close();
         };
 
         var layout = new Grid { Margin = new Thickness(16) };
