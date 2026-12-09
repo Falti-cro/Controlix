@@ -1,7 +1,9 @@
 using System.IO;
+using System.Diagnostics;
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -15,9 +17,16 @@ namespace Controlix;
 public partial class MainWindow : Window
 {
     private readonly UserSettings _userSettings = UserSettings.Load();
+    private readonly TweakService _tweakService = new();
     private readonly ObservableCollection<UIElement> _favoriteTiles = new();
     private string? _selectedCategory;
     private Point _dragStartPoint;
+    private Point _dragGrabOffset;
+    private Grid? _dragSourceTile;
+    private FavoriteTileAdorner? _favoriteTileAdorner;
+    private AdornerLayer? _favoriteAdornerLayer;
+    private DispatcherTimer? _favoriteAnimationTimer;
+    private readonly List<(FrameworkElement Tile, TranslateTransform Transform)> _activeFavoriteTransforms = new();
 
     private static readonly Brush IconBlue = new SolidColorBrush(Color.FromRgb(37, 99, 235));
     private static readonly Brush TextDark = new SolidColorBrush(Color.FromRgb(23, 32, 51));
@@ -69,6 +78,34 @@ public partial class MainWindow : Window
             button.Click += CategoryButton_Click;
             CategoryList.Items.Add(button);
         }
+
+        var tweakGlyph = new TextBlock
+        {
+            Text = "\uE713",
+            FontFamily = new FontFamily("Segoe MDL2 Assets"),
+            FontSize = 16,
+            Width = 25,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = new SolidColorBrush(Color.FromRgb(147, 197, 253))
+        };
+        var tweakLabel = new TextBlock
+        {
+            Text = "Windows Tweaks",
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = new SolidColorBrush(Color.FromRgb(203, 213, 225))
+        };
+        var tweakButton = new Button
+        {
+            Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { tweakGlyph, tweakLabel } },
+            Tag = "Windows Tweaks",
+            HorizontalContentAlignment = HorizontalAlignment.Left,
+            Background = Brushes.Transparent,
+            Foreground = Brushes.White,
+            Padding = new Thickness(8, 8, 6, 8),
+            Margin = new Thickness(0, 10, 0, 2)
+        };
+        tweakButton.Click += CategoryButton_Click;
+        CategoryList.Items.Add(tweakButton);
     }
 
     private static string CategoryGlyph(string category) => category switch
@@ -132,6 +169,16 @@ public partial class MainWindow : Window
         };
     }
 
+    private static string EntryTypeLabel(string kind) => kind switch
+    {
+        "URI" => "SETTINGS",
+        "CPL" => "CLASSIC",
+        "MSC" => "CONSOLE",
+        "Shell" => "SHELL",
+        "EXE" => "UTILITY",
+        _ => "COMMAND"
+    };
+
     private static string EntryGlyph(SettingEntry entry) => entry.Id switch
     {
         "display" or "display-advanced" => "\uE7F4",
@@ -173,7 +220,9 @@ public partial class MainWindow : Window
         {
             _selectedCategory = category;
             PageTitle.Text = category;
-            PageSubtitle.Text = $"Settings and tools in {category}.";
+            PageSubtitle.Text = category == "Windows Tweaks"
+                ? "Carefully selected Windows customizations with backup and restore."
+                : $"Settings and tools in {category}.";
             SearchBox.Clear();
             RefreshView();
         }
@@ -182,7 +231,7 @@ public partial class MainWindow : Window
     private void HomeButton_Click(object sender, RoutedEventArgs e)
     {
         _selectedCategory = null;
-        PageTitle.Text = "Your Windows, at a glance";
+        PageTitle.Text = "Windows. Under Control.";
         PageSubtitle.Text = "The settings you use most, all in one place.";
         SearchBox.Clear();
         RefreshView();
@@ -201,9 +250,28 @@ public partial class MainWindow : Window
     {
         if (FavoritesList is null) return;
 
+        // A category/search navigation can replace the favorite tiles while
+        // their drag visuals are still attached to the FavoritesList.
+        // Remove those visuals before the collection is cleared or hidden.
+        CleanupFavoriteDragVisuals();
+
         var query = SearchBox?.Text?.Trim() ?? string.Empty;
         var isHome = _selectedCategory is null && string.IsNullOrWhiteSpace(query);
 
+        if (_selectedCategory == "Windows Tweaks")
+        {
+            _favoriteTiles.Clear();
+            FavoritesHeader.Visibility = Visibility.Collapsed;
+            FavoritesList.Visibility = Visibility.Collapsed;
+            AllHeader.Visibility = Visibility.Collapsed;
+            SettingsList.Visibility = Visibility.Collapsed;
+            TweakPanel.Visibility = Visibility.Visible;
+            BuildTweakItems(query);
+            StatusText.Text = $"{TweakCatalog.All.Count} Windows tweaks";
+            return;
+        }
+
+        TweakPanel.Visibility = Visibility.Collapsed;
         if (isHome)
         {
             var favorites = _userSettings.FavoriteIds
@@ -216,6 +284,7 @@ public partial class MainWindow : Window
             foreach (var favorite in favorites)
                 _favoriteTiles.Add(CreateTile(favorite, true));
             FavoritesHeader.Visibility = Visibility.Visible;
+            FavoritesList.Visibility = Visibility.Visible;
             AllHeader.Visibility = Visibility.Collapsed;
             SettingsList.Visibility = Visibility.Collapsed;
             StatusText.Text = $"{favorites.Count} favorites";
@@ -236,27 +305,312 @@ public partial class MainWindow : Window
         var filtered = entries.OrderBy(x => x.Name).ToList();
         _favoriteTiles.Clear();
         FavoritesHeader.Visibility = Visibility.Collapsed;
+        FavoritesList.Visibility = Visibility.Collapsed;
         AllHeader.Visibility = Visibility.Visible;
         SettingsList.Visibility = Visibility.Visible;
+        TweakPanel.Visibility = Visibility.Collapsed;
         AllHeader.Text = string.IsNullOrWhiteSpace(query) ? "SETTINGS" : $"SEARCH RESULTS ({filtered.Count})";
         SettingsList.ItemsSource = filtered.Select(x => CreateTile(x, false)).ToList();
         StatusText.Text = $"{filtered.Count} destinations";
     }
 
-    private void LoadSidebarMascot()
+    private void BuildTweakItems(string query)
     {
-        var mascotPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Controlix-Mascot.png");
-        if (!File.Exists(mascotPath))
+        TweakItems.Children.Clear();
+
+        var tweaks = TweakCatalog.All.Where(t =>
+            string.IsNullOrWhiteSpace(query) ||
+            t.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            t.Description.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            t.ValueName.Contains(query, StringComparison.OrdinalIgnoreCase));
+
+        foreach (var tweak in tweaks)
         {
-            ControlixMascot.Visibility = Visibility.Collapsed;
-            return;
+            bool? state;
+            try
+            {
+                state = _tweakService.ReadState(tweak);
+            }
+            catch
+            {
+                state = null;
+            }
+
+            var stateText = state switch
+            {
+                true => "ON",
+                false => "OFF",
+                _ => "CUSTOM / NOT SET"
+            };
+
+            var name = new TextBlock
+            {
+                Text = tweak.Name,
+                FontSize = 15,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = TextDark
+            };
+            var description = new TextBlock
+            {
+                Text = tweak.Description,
+                FontSize = 12,
+                Foreground = Muted,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 4, 12, 0)
+            };
+            var registry = new TextBlock
+            {
+                Text = $"{tweak.RegistryRoot}\\{tweak.RegistryPath}\\{tweak.ValueName}  •  {stateText}",
+                FontSize = 10,
+                Foreground = Muted,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 6, 0, 0)
+            };
+
+            var toggle = new CheckBox
+            {
+                Content = stateText,
+                IsChecked = state,
+                IsThreeState = true,
+                VerticalAlignment = VerticalAlignment.Center,
+                MinWidth = 112,
+                FontWeight = FontWeights.SemiBold
+            };
+            toggle.Click += (_, _) =>
+            {
+                try
+                {
+                    _tweakService.SetEnabled(tweak, toggle.IsChecked == true);
+                    BuildTweakItems(SearchBox.Text.Trim());
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, ex.Message, "Could not apply tweak",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                    BuildTweakItems(SearchBox.Text.Trim());
+                }
+            };
+
+            var reveal = new Button
+            {
+                Content = "Reveal call",
+                Padding = new Thickness(10, 5, 10, 5),
+                Margin = new Thickness(8, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            reveal.Click += (_, _) => ShowTweakRevealCall(tweak);
+
+            var restore = new Button
+            {
+                Content = "Restore original",
+                Padding = new Thickness(10, 5, 10, 5),
+                Margin = new Thickness(8, 0, 0, 0),
+                IsEnabled = _tweakService.HasBackup(tweak.Id),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            restore.Click += (_, _) =>
+            {
+                try
+                {
+                    _tweakService.Restore(tweak);
+                    BuildTweakItems(SearchBox.Text.Trim());
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, ex.Message, "Could not restore original value",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            };
+
+            var actions = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center,
+                Children = { toggle, reveal, restore }
+            };
+            var content = new StackPanel
+            {
+                Margin = new Thickness(14, 11, 14, 11),
+                Children = { name, description, registry }
+            };
+            var row = new Grid();
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(content, 0);
+            Grid.SetColumn(actions, 1);
+            row.Children.Add(content);
+            row.Children.Add(actions);
+
+            var card = new Border
+            {
+                Background = Brushes.White,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(226, 232, 240)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(10),
+                Margin = new Thickness(0, 0, 0, 10),
+                Child = row
+            };
+            TweakItems.Children.Add(card);
+        }
+    }
+
+    private void ShowTweakRevealCall(TweakDefinition tweak)
+    {
+        var hiveName = tweak.RegistryRoot == "HKLM" ? "HKEY_LOCAL_MACHINE" : "HKEY_CURRENT_USER";
+        var registryPath = $@"Computer\{hiveName}\{tweak.RegistryPath}";
+
+        var revealText =
+            $"SETTING: {tweak.Name}\n" +
+            $"REGISTRY VALUE: {tweak.RegistryRoot}\\{tweak.RegistryPath}\\{tweak.ValueName}\n" +
+            "WIN-R\n" +
+            "regedit.exe\n\n" +
+            "REGISTRY EDITOR LOCATION\n" +
+            registryPath +
+            "\n\nControlix sets this location as Regedit's LastKey before starting regedit.exe. " +
+            "Regedit does not support a registry-key path as a command-line argument.";
+
+        ShowRevealDialog($"Reveal call — {tweak.Name}",
+            "Registry Editor command and target", revealText,
+            () => OpenTweakRegistryLocation(tweak));
+    }
+
+    private void OpenTweakRegistryLocation(TweakDefinition tweak)
+    {
+        var hiveName = tweak.RegistryRoot == "HKLM" ? "HKEY_LOCAL_MACHINE" : "HKEY_CURRENT_USER";
+        var registryPath = $@"Computer\{hiveName}\{tweak.RegistryPath}";
+        const string lastKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Applets\Regedit";
+
+        using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(lastKeyPath))
+        {
+            if (key is null)
+                throw new InvalidOperationException("Could not set the Registry Editor start location.");
+            key.SetValue("LastKey", registryPath, Microsoft.Win32.RegistryValueKind.String);
         }
 
+        Process.Start(new ProcessStartInfo("regedit.exe") { UseShellExecute = true });
+    }
+
+    private void ShowRevealDialog(
+        string title,
+        string headingText,
+        string revealText,
+        Action? additionalAction = null)
+    {
+        var dialog = new Window
+        {
+            Title = title,
+            Owner = this,
+            Width = 680,
+            Height = 440,
+            MinWidth = 520,
+            MinHeight = 320,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = new SolidColorBrush(Color.FromRgb(244, 246, 250)),
+            ResizeMode = ResizeMode.CanResize
+        };
+        dialog.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape) return;
+            e.Handled = true;
+            dialog.Close();
+        };
+
+        var layout = new Grid { Margin = new Thickness(16) };
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var heading = new TextBlock
+        {
+            Text = headingText,
+            FontSize = 17,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = TextDark,
+            Margin = new Thickness(0, 0, 0, 12)
+        };
+        Grid.SetRow(heading, 0);
+        layout.Children.Add(heading);
+
+        var details = new TextBox
+        {
+            Text = revealText,
+            IsReadOnly = true,
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            FontFamily = new FontFamily("Consolas"),
+            FontSize = 12,
+            Padding = new Thickness(10),
+            Background = Brushes.White,
+            BorderBrush = new SolidColorBrush(Color.FromRgb(203, 213, 225))
+        };
+        Grid.SetRow(details, 1);
+        layout.Children.Add(details);
+
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 12, 0, 0)
+        };
+        if (additionalAction is not null)
+        {
+            var openButton = new Button
+            {
+                Content = "Open in Regedit",
+                MinWidth = 120,
+                Margin = new Thickness(0, 0, 8, 0)
+            };
+            openButton.Click += (_, _) =>
+            {
+                try
+                {
+                    additionalAction();
+                    dialog.Close();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(dialog, ex.Message, "Could not open Registry Editor",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            };
+            buttons.Children.Add(openButton);
+        }
+
+        var copyButton = new Button
+        {
+            Content = "Copy text",
+            MinWidth = 100,
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        copyButton.Click += (_, _) =>
+        {
+            Clipboard.SetText(revealText);
+            copyButton.Content = "Copied";
+        };
+        var closeButton = new Button { Content = "Close", MinWidth = 80 };
+        closeButton.Click += (_, _) => dialog.Close();
+        buttons.Children.Add(copyButton);
+        buttons.Children.Add(closeButton);
+        Grid.SetRow(buttons, 2);
+        layout.Children.Add(buttons);
+
+        dialog.Content = layout;
+        dialog.ShowDialog();
+    }
+
+    private void LoadSidebarMascot()
+    {
         try
         {
+            // The mascot is compiled into the application assembly as a WPF Resource.
+            // No loose PNG file is needed beside the executable.
             var bitmap = new BitmapImage();
             bitmap.BeginInit();
-            bitmap.UriSource = new Uri(mascotPath, UriKind.Absolute);
+            bitmap.UriSource = new Uri(
+                "pack://application:,,,/Assets/Controlix-Mascot.png",
+                UriKind.Absolute);
             bitmap.CacheOption = BitmapCacheOption.OnLoad;
             bitmap.CreateOptions = BitmapCreateOptions.PreservePixelFormat;
             bitmap.EndInit();
@@ -299,7 +653,7 @@ public partial class MainWindow : Window
             FontSize = 14,
             Foreground = TextDark,
             TextWrapping = TextWrapping.Wrap,
-            MaxHeight = 38,
+            MaxHeight = 36,
             TextTrimming = TextTrimming.CharacterEllipsis
         });
         textPanel.Children.Add(new TextBlock
@@ -308,16 +662,31 @@ public partial class MainWindow : Window
             FontSize = 11,
             Foreground = Muted,
             TextWrapping = TextWrapping.Wrap,
-            MaxHeight = 32,
+            MaxHeight = 24,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            Margin = new Thickness(0, 5, 0, 0)
+            Margin = new Thickness(0, 4, 0, 0)
+        });
+        textPanel.Children.Add(new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(239, 246, 255)),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(5, 1, 5, 1),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 4, 0, 0),
+            Child = new TextBlock
+            {
+                Text = EntryTypeLabel(entry.Kind),
+                FontSize = 9,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(Color.FromRgb(37, 99, 235))
+            }
         });
         textPanel.Children.Add(new TextBlock
         {
             Text = entry.Category,
             FontSize = 10,
             Foreground = IconBlue,
-            Margin = new Thickness(0, 7, 0, 0)
+            Margin = new Thickness(0, 4, 0, 0)
         });
 
         var body = new StackPanel { Orientation = Orientation.Horizontal, Children = { iconPlate, textPanel } };
@@ -333,6 +702,15 @@ public partial class MainWindow : Window
             ToolTip = $"Open {entry.Name}"
         };
         launch.Click += (_, _) => LaunchEntry(entry);
+
+        var tileContextMenu = new ContextMenu();
+        var runMenuItem = new MenuItem { Header = "Run" };
+        runMenuItem.Click += (_, _) => LaunchEntry(entry);
+        var revealMenuItem = new MenuItem { Header = "Reveal call" };
+        revealMenuItem.Click += (_, _) => ShowRevealCall(entry);
+        tileContextMenu.Items.Add(runMenuItem);
+        tileContextMenu.Items.Add(revealMenuItem);
+        launch.ContextMenu = tileContextMenu;
 
         var favoriteButton = new Button
         {
@@ -352,6 +730,7 @@ public partial class MainWindow : Window
             ToolTip = isFavorite ? "Remove from favorites" : "Add to favorites"
         };
         favoriteButton.Click += (_, e) => { e.Handled = true; ToggleFavorite(entry); };
+        favoriteButton.ContextMenu = tileContextMenu;
 
         var container = new Grid
         {
@@ -421,11 +800,43 @@ public partial class MainWindow : Window
             Math.Abs(current.Y - _dragStartPoint.Y) < SystemParameters.MinimumVerticalDragDistance)
             return;
 
-        DragDrop.DoDragDrop(tile, entryId, DragDropEffects.Move);
+        _dragSourceTile = tile as Grid;
+        if (_dragSourceTile is not null)
+        {
+            _dragGrabOffset = e.GetPosition(_dragSourceTile);
+            _favoriteAdornerLayer = AdornerLayer.GetAdornerLayer(FavoritesList);
+            if (_favoriteAdornerLayer is not null)
+            {
+                _favoriteTileAdorner = new FavoriteTileAdorner(FavoritesList, _dragSourceTile);
+                _favoriteAdornerLayer.Add(_favoriteTileAdorner);
+                _favoriteTileAdorner.SetPosition(
+                    e.GetPosition(FavoritesList).X - _dragGrabOffset.X,
+                    e.GetPosition(FavoritesList).Y - _dragGrabOffset.Y);
+                _dragSourceTile.Opacity = 0.25;
+            }
+        }
+
+        try
+        {
+            DragDrop.DoDragDrop(tile, entryId, DragDropEffects.Move);
+        }
+        finally
+        {
+            CleanupFavoriteDragVisuals();
+        }
     }
 
-    private static void FavoriteTile_DragOver(object sender, DragEventArgs e)
+    private void FavoriteTile_DragOver(object sender, DragEventArgs e)
     {
+        if (_favoriteTileAdorner is not null)
+        {
+            var pointer = e.GetPosition(FavoritesList);
+            _favoriteTileAdorner.SetPosition(
+                pointer.X - _dragGrabOffset.X,
+                pointer.Y - _dragGrabOffset.Y);
+            _favoriteAdornerLayer?.Update(FavoritesList);
+        }
+
         if (sender is Grid tile)
         {
             var pointer = e.GetPosition(tile);
@@ -462,6 +873,45 @@ public partial class MainWindow : Window
         }
 
         tile.Background = Brushes.Transparent;
+    }
+
+    private void ClearAllDropIndicators()
+    {
+        foreach (var tile in _favoriteTiles.OfType<Grid>())
+            ClearDropIndicator(tile);
+    }
+
+    private void CleanupFavoriteDragVisuals()
+    {
+        // Clear indicators while their original tile elements are still reachable.
+        ClearAllDropIndicators();
+
+        if (_dragSourceTile is not null)
+            _dragSourceTile.Opacity = 1.0;
+
+        // Remove the tracked adorner and any stale Controlix drag adorner
+        // still registered for FavoritesList (for example after navigation).
+        var layer = _favoriteAdornerLayer ?? AdornerLayer.GetAdornerLayer(FavoritesList);
+        if (_favoriteTileAdorner is not null && layer is not null)
+            layer.Remove(_favoriteTileAdorner);
+
+        if (layer is not null)
+        {
+            var adorners = layer.GetAdorners(FavoritesList);
+            if (adorners is not null)
+            {
+                foreach (var adorner in adorners.OfType<FavoriteTileAdorner>())
+                    layer.Remove(adorner);
+            }
+        }
+
+        // Reset every tile as a safeguard if navigation interrupted a drag.
+        foreach (var tile in _favoriteTiles.OfType<FrameworkElement>())
+            tile.Opacity = 1.0;
+
+        _favoriteTileAdorner = null;
+        _favoriteAdornerLayer = null;
+        _dragSourceTile = null;
     }
 
     private void FavoriteTile_Drop(object sender, DragEventArgs e)
@@ -542,13 +992,27 @@ public partial class MainWindow : Window
         IReadOnlyDictionary<string, Point> oldPositions,
         string movingId)
     {
-        // Wait until WPF has completed the WrapPanel's layout pass after Move().
+        // Cancel any previous reorder animation before applying new transforms.
+        _favoriteAnimationTimer?.Stop();
+        _favoriteAnimationTimer = null;
+
+        foreach (var active in _activeFavoriteTransforms)
+        {
+            active.Transform.X = 0;
+            active.Transform.Y = 0;
+            active.Tile.RenderTransform = Transform.Identity;
+        }
+        _activeFavoriteTransforms.Clear();
+
+        // Run after the collection change has been measured by the layout system.
         Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
         {
             FavoritesList.UpdateLayout();
-            var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
-            var neighborDuration = TimeSpan.FromMilliseconds(260);
-            var movingDuration = TimeSpan.FromMilliseconds(300);
+
+            const double neighborDurationMs = 840;
+            const double movingDurationMs = 1040;
+            var animatedTiles = new List<(FrameworkElement Tile, TranslateTransform Transform,
+                double OffsetX, double OffsetY, double DurationMs)>();
 
             foreach (var tile in _favoriteTiles.OfType<FrameworkElement>())
             {
@@ -571,35 +1035,111 @@ public partial class MainWindow : Window
                 if (Math.Abs(offsetX) < 0.5 && Math.Abs(offsetY) < 0.5)
                     continue;
 
-                var isMovingTile = id == movingId;
-                var transform = new TranslateTransform();
+                var transform = new TranslateTransform(offsetX, offsetY);
                 tile.RenderTransform = transform;
+                _activeFavoriteTransforms.Add((tile, transform));
 
-                // Explicit From/To values make the FLIP animation independent
-                // of WPF's base-value resolution for a newly assigned transform.
-                var duration = isMovingTile ? movingDuration : neighborDuration;
-                var delay = isMovingTile ? neighborDuration : TimeSpan.Zero;
-                var moveX = new DoubleAnimation
-                {
-                    From = offsetX,
-                    To = 0,
-                    BeginTime = delay,
-                    Duration = duration,
-                    EasingFunction = easing
-                };
-                var moveY = new DoubleAnimation
-                {
-                    From = offsetY,
-                    To = 0,
-                    BeginTime = delay,
-                    Duration = duration,
-                    EasingFunction = easing
-                };
-
-                transform.BeginAnimation(TranslateTransform.XProperty, moveX);
-                transform.BeginAnimation(TranslateTransform.YProperty, moveY);
+                animatedTiles.Add((
+                    tile,
+                    transform,
+                    offsetX,
+                    offsetY,
+                    id == movingId ? movingDurationMs : neighborDurationMs));
             }
+
+            if (animatedTiles.Count == 0)
+                return;
+
+            // A DispatcherTimer actively schedules UI-thread updates. Unlike a
+            // Rendering event subscription, it does not depend on WPF already
+            // having another reason to produce continuous frames.
+            var stopwatch = Stopwatch.StartNew();
+            var timer = new DispatcherTimer(DispatcherPriority.Render, Dispatcher)
+            {
+                Interval = TimeSpan.FromMilliseconds(16)
+            };
+            _favoriteAnimationTimer = timer;
+
+            timer.Tick += (_, _) =>
+            {
+                var elapsedMs = stopwatch.Elapsed.TotalMilliseconds;
+                var allComplete = true;
+
+                foreach (var item in animatedTiles)
+                {
+                    var progress = Math.Clamp(elapsedMs / item.DurationMs, 0d, 1d);
+                    var eased = 1d - Math.Pow(1d - progress, 3d);
+                    item.Transform.X = item.OffsetX * (1d - eased);
+                    item.Transform.Y = item.OffsetY * (1d - eased);
+
+                    if (progress < 1d)
+                        allComplete = false;
+                }
+
+                // Keep the dragged tile blue for its entire flight, independent
+                // of the pointer position. Other tiles still follow the pointer.
+                UpdateAnimatedTileHover(movingId);
+
+                if (!allComplete)
+                    return;
+
+                timer.Stop();
+                stopwatch.Stop();
+                if (ReferenceEquals(_favoriteAnimationTimer, timer))
+                    _favoriteAnimationTimer = null;
+
+                foreach (var item in animatedTiles)
+                {
+                    item.Transform.X = 0;
+                    item.Transform.Y = 0;
+                    item.Tile.RenderTransform = Transform.Identity;
+                }
+                _activeFavoriteTransforms.Clear();
+                UpdateAnimatedTileHover();
+            };
+
+            timer.Start();
         }));
+    }
+
+    private void UpdateAnimatedTileHover(string? movingTileId = null)
+    {
+        var pointer = Mouse.GetPosition(FavoritesList);
+
+        foreach (var tile in _favoriteTiles.OfType<Grid>())
+        {
+            var launch = tile.Children.OfType<Button>().FirstOrDefault();
+            if (launch is null)
+                continue;
+
+            var isMovingTile = Equals(tile.Tag, movingTileId);
+            var isUnderPointer = false;
+
+            if (!isMovingTile)
+            {
+                try
+                {
+                    var bounds = tile.TransformToAncestor(FavoritesList)
+                        .TransformBounds(new Rect(new Point(0, 0), tile.RenderSize));
+                    isUnderPointer = bounds.Contains(pointer);
+                }
+                catch (InvalidOperationException)
+                {
+                    // The tile is temporarily outside the visual tree.
+                }
+            }
+
+            if (isMovingTile || isUnderPointer)
+            {
+                launch.Background = new SolidColorBrush(Color.FromRgb(191, 219, 254));
+                launch.BorderBrush = new SolidColorBrush(Color.FromRgb(37, 99, 235));
+            }
+            else
+            {
+                launch.ClearValue(Control.BackgroundProperty);
+                launch.ClearValue(Control.BorderBrushProperty);
+            }
+        }
     }
 
     private void ToggleFavorite(SettingEntry entry)
@@ -623,6 +1163,19 @@ public partial class MainWindow : Window
         RefreshView();
     }
 
+    private void ShowRevealCall(SettingEntry entry)
+    {
+        var revealText =
+            $"SETTING: {entry.Name}\n" +
+            $"CATEGORY: {entry.Category}\n" +
+            $"TYPE: {entry.Kind}\n\n" +
+            "WIN-R\n" +
+            entry.Command.Trim();
+
+        ShowRevealDialog($"Reveal call — {entry.Name}",
+            "Windows Run command", revealText);
+    }
+
     private void LaunchEntry(SettingEntry entry)
     {
         try
@@ -635,5 +1188,60 @@ public partial class MainWindow : Window
                 $"Windows could not open '{entry.Name}'.\n\nCommand: {entry.Command}\n\n{ex.Message}",
                 "Controlix – Launch failed", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+    }
+}
+
+internal sealed class FavoriteTileAdorner : Adorner
+{
+    private readonly VisualBrush _visualBrush;
+    private readonly double _width;
+    private readonly double _height;
+    private double _left;
+    private double _top;
+
+    public FavoriteTileAdorner(UIElement adornedElement, UIElement visual)
+        : base(adornedElement)
+    {
+        _width = visual.RenderSize.Width;
+        _height = visual.RenderSize.Height;
+        var pixelWidth = Math.Max(1, (int)Math.Ceiling(_width));
+        var pixelHeight = Math.Max(1, (int)Math.Ceiling(_height));
+        var snapshot = new RenderTargetBitmap(
+            pixelWidth, pixelHeight, 96, 96, PixelFormats.Pbgra32);
+        snapshot.Render(visual);
+        snapshot.Freeze();
+
+        _visualBrush = new VisualBrush
+        {
+            Visual = new Image
+            {
+                Source = snapshot,
+                Width = _width,
+                Height = _height,
+                Stretch = Stretch.Fill
+            },
+            Stretch = Stretch.Fill,
+            Opacity = 0.96,
+            AlignmentX = AlignmentX.Left,
+            AlignmentY = AlignmentY.Top
+        };
+        IsHitTestVisible = false;
+        SnapsToDevicePixels = true;
+    }
+
+    public void SetPosition(double left, double top)
+    {
+        _left = left;
+        _top = top;
+        InvalidateVisual();
+    }
+
+    protected override void OnRender(DrawingContext drawingContext)
+    {
+        base.OnRender(drawingContext);
+        drawingContext.DrawRectangle(
+            _visualBrush,
+            new Pen(new SolidColorBrush(Color.FromArgb(90, 37, 99, 235)), 1.5),
+            new Rect(_left, _top, _width, _height));
     }
 }
