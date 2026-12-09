@@ -136,7 +136,7 @@ public sealed class TweakService
     private static void RunElevatedReg(string operation, string keyPath, string valueName,
         string? valueType = null, string? data = null)
     {
-        var arguments = new List<string> { operation, $@"HKLM\\{keyPath}", "/v", valueName };
+        var arguments = new List<string> { operation, $@"HKLM\{keyPath}", "/v", valueName };
         if (valueType is not null)
         {
             arguments.Add("/t");
