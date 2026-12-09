@@ -458,32 +458,52 @@ public partial class MainWindow : Window
     {
         var hiveName = tweak.RegistryRoot == "HKLM" ? "HKEY_LOCAL_MACHINE" : "HKEY_CURRENT_USER";
         var registryPath = $@"Computer\{hiveName}\{tweak.RegistryPath}";
-        var lastKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Applets\Regedit";
-        var invocation =
-            "using Microsoft.Win32;\n" +
-            "using System.Diagnostics;\n\n" +
-            "using (var key = Registry.CurrentUser.CreateSubKey(" +
-            System.Text.Json.JsonSerializer.Serialize(lastKeyPath) +
-            "))\n{\n    key.SetValue(\"LastKey\", " +
-            System.Text.Json.JsonSerializer.Serialize(registryPath) +
-            ");\n}\n\n" +
-            "Process.Start(new ProcessStartInfo(\"regedit.exe\") { UseShellExecute = true });";
 
         var revealText =
             $"SETTING: {tweak.Name}\n" +
-            $"REGISTRY VALUE: {tweak.RegistryRoot}\\{tweak.RegistryPath}\\{tweak.ValueName}\n" +
-            $"REGISTRY EDITOR LOCATION: {registryPath}\n\n" +
-            "ACTUAL CONTROLIX INVOCATION (C#):\n" +
-            invocation;
+            $"REGISTRY VALUE: {tweak.RegistryRoot}\{tweak.RegistryPath}\{tweak.ValueName}\n\n" +
+            "WIN-R\n" +
+            "regedit.exe\n\n" +
+            "REGISTRY EDITOR LOCATION\n" +
+            registryPath +
+            "\n\nControlix sets this location as Regedit's LastKey before starting regedit.exe. " +
+            "Regedit does not support a registry-key path as a command-line argument.";
 
+        ShowRevealDialog($"Reveal call — {tweak.Name}",
+            "Registry Editor command and target", revealText,
+            () => OpenTweakRegistryLocation(tweak));
+    }
+
+    private void OpenTweakRegistryLocation(TweakDefinition tweak)
+    {
+        var hiveName = tweak.RegistryRoot == "HKLM" ? "HKEY_LOCAL_MACHINE" : "HKEY_CURRENT_USER";
+        var registryPath = $@"Computer\{hiveName}\{tweak.RegistryPath}";
+        const string lastKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Applets\Regedit";
+
+        using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(lastKeyPath))
+        {
+            if (key is null)
+                throw new InvalidOperationException("Could not set the Registry Editor start location.");
+            key.SetValue("LastKey", registryPath, Microsoft.Win32.RegistryValueKind.String);
+        }
+
+        Process.Start(new ProcessStartInfo("regedit.exe") { UseShellExecute = true });
+    }
+
+    private void ShowRevealDialog(
+        string title,
+        string headingText,
+        string revealText,
+        Action? additionalAction = null)
+    {
         var dialog = new Window
         {
-            Title = $"Reveal call — {tweak.Name}",
+            Title = title,
             Owner = this,
-            Width = 700,
-            Height = 460,
-            MinWidth = 540,
-            MinHeight = 340,
+            Width = 680,
+            Height = 440,
+            MinWidth = 520,
+            MinHeight = 320,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Background = new SolidColorBrush(Color.FromRgb(244, 246, 250)),
             ResizeMode = ResizeMode.CanResize
@@ -502,7 +522,7 @@ public partial class MainWindow : Window
 
         var heading = new TextBlock
         {
-            Text = "Open this exact registry location in Registry Editor",
+            Text = headingText,
             FontSize = 17,
             FontWeight = FontWeights.SemiBold,
             Foreground = TextDark,
@@ -518,6 +538,7 @@ public partial class MainWindow : Window
             AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             FontFamily = new FontFamily("Consolas"),
             FontSize = 12,
             Padding = new Thickness(10),
@@ -533,8 +554,41 @@ public partial class MainWindow : Window
             HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new Thickness(0, 12, 0, 0)
         };
-        var copyButton = new Button { Content = "Copy text", MinWidth = 100, Margin = new Thickness(0, 0, 8, 0) };
-        copyButton.Click += (_, _) => { Clipboard.SetText(revealText); copyButton.Content = "Copied"; };
+        if (additionalAction is not null)
+        {
+            var openButton = new Button
+            {
+                Content = "Open in Regedit",
+                MinWidth = 120,
+                Margin = new Thickness(0, 0, 8, 0)
+            };
+            openButton.Click += (_, _) =>
+            {
+                try
+                {
+                    additionalAction();
+                    dialog.Close();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(dialog, ex.Message, "Could not open Registry Editor",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            };
+            buttons.Children.Add(openButton);
+        }
+
+        var copyButton = new Button
+        {
+            Content = "Copy text",
+            MinWidth = 100,
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        copyButton.Click += (_, _) =>
+        {
+            Clipboard.SetText(revealText);
+            copyButton.Content = "Copied";
+        };
         var closeButton = new Button { Content = "Close", MinWidth = 80 };
         closeButton.Click += (_, _) => dialog.Close();
         buttons.Children.Add(copyButton);
@@ -1111,115 +1165,15 @@ public partial class MainWindow : Window
 
     private void ShowRevealCall(SettingEntry entry)
     {
-        var command = entry.Command.Trim();
-        var isShellTarget =
-            command.StartsWith("ms-settings:", StringComparison.OrdinalIgnoreCase) ||
-            command.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) ||
-            command.StartsWith("windowsdefender:", StringComparison.OrdinalIgnoreCase);
-
-        string invocation;
-        if (isShellTarget)
-        {
-            invocation =
-                $"Process.Start(new ProcessStartInfo({System.Text.Json.JsonSerializer.Serialize(command)}) {{ UseShellExecute = true }});";
-        }
-        else
-        {
-            var separator = command.IndexOfAny([' ', '\t']);
-            var fileName = separator < 0 ? command : command[..separator];
-            var arguments = separator < 0 ? string.Empty : command[(separator + 1)..].Trim();
-            invocation =
-                $"Process.Start(new ProcessStartInfo({System.Text.Json.JsonSerializer.Serialize(fileName)})\n{{\n    Arguments = {System.Text.Json.JsonSerializer.Serialize(arguments)},\n    UseShellExecute = true\n}});";
-        }
-
         var revealText =
             $"SETTING: {entry.Name}\n" +
             $"CATEGORY: {entry.Category}\n" +
-            $"TYPE: {entry.Kind}\n" +
-            $"CATALOG COMMAND: {command}\n\n" +
-            "ACTUAL CONTROLIX INVOCATION (C#):\n" +
-            invocation;
+            $"TYPE: {entry.Kind}\n\n" +
+            "WIN-R\n" +
+            entry.Command.Trim();
 
-        var dialog = new Window
-        {
-            Title = $"Reveal call — {entry.Name}",
-            Owner = this,
-            Width = 680,
-            Height = 440,
-            MinWidth = 520,
-            MinHeight = 320,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = new SolidColorBrush(Color.FromRgb(244, 246, 250)),
-            ResizeMode = ResizeMode.CanResize
-        };
-        dialog.PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key != Key.Escape)
-                return;
-
-            e.Handled = true;
-            dialog.Close();
-        };
-
-        var layout = new Grid { Margin = new Thickness(16) };
-        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-        var heading = new TextBlock
-        {
-            Text = "How this destination is launched",
-            FontSize = 17,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = TextDark,
-            Margin = new Thickness(0, 0, 0, 12)
-        };
-        Grid.SetRow(heading, 0);
-        layout.Children.Add(heading);
-
-        var details = new TextBox
-        {
-            Text = revealText,
-            IsReadOnly = true,
-            AcceptsReturn = true,
-            TextWrapping = TextWrapping.Wrap,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            FontFamily = new FontFamily("Consolas"),
-            FontSize = 12,
-            Padding = new Thickness(10),
-            Background = Brushes.White,
-            BorderBrush = new SolidColorBrush(Color.FromRgb(203, 213, 225))
-        };
-        Grid.SetRow(details, 1);
-        layout.Children.Add(details);
-
-        var buttons = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Margin = new Thickness(0, 12, 0, 0)
-        };
-        var copyButton = new Button
-        {
-            Content = "Copy text",
-            MinWidth = 100,
-            Margin = new Thickness(0, 0, 8, 0)
-        };
-        copyButton.Click += (_, _) =>
-        {
-            Clipboard.SetText(revealText);
-            copyButton.Content = "Copied";
-        };
-        var closeButton = new Button { Content = "Close", MinWidth = 80 };
-        closeButton.Click += (_, _) => dialog.Close();
-        buttons.Children.Add(copyButton);
-        buttons.Children.Add(closeButton);
-        Grid.SetRow(buttons, 2);
-        layout.Children.Add(buttons);
-
-        dialog.Content = layout;
-        dialog.ShowDialog();
+        ShowRevealDialog($"Reveal call — {entry.Name}",
+            "Windows Run command", revealText);
     }
 
     private void LaunchEntry(SettingEntry entry)
