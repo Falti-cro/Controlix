@@ -802,20 +802,20 @@ public partial class MainWindow : Window
         }
         else
         {
-            var separator = command.IndexOfAny([' ', '\\t']);
+            var separator = command.IndexOfAny([' ', '\t']);
             var fileName = separator < 0 ? command : command[..separator];
             var arguments = separator < 0 ? string.Empty : command[(separator + 1)..].Trim();
             invocation =
-                $"Process.Start(new ProcessStartInfo({System.Text.Json.JsonSerializer.Serialize(fileName)})\\n{{\\n    Arguments = {System.Text.Json.JsonSerializer.Serialize(arguments)},\\n    UseShellExecute = true\\n}});";
+                $"Process.Start(new ProcessStartInfo({System.Text.Json.JsonSerializer.Serialize(fileName)})\n{{\n    Arguments = {System.Text.Json.JsonSerializer.Serialize(arguments)},\n    UseShellExecute = true\n}});";
         }
 
         var revealText =
-            $"SETTING: {entry.Name}\\n" +
-            $"CATEGORY: {entry.Category}\\n" +
-            $"TYPE: {entry.Kind}\\n" +
-            $"CATALOG COMMAND: {command}\\n\\n" +
-            "ACTUAL CONTROLIX INVOCATION (C#):\\n" +
-            invocation + "\\n\\n" +
+            $"SETTING: {entry.Name}\n" +
+            $"CATEGORY: {entry.Category}\n" +
+            $"TYPE: {entry.Kind}\n" +
+            $"CATALOG COMMAND: {command}\n\n" +
+            "ACTUAL CONTROLIX INVOCATION (C#):\n" +
+            invocation + "\n\n" +
             (isShellTarget
                 ? "The complete URI or shell target is passed to Windows ShellExecute."
                 : "Controlix splits the command at the first space: the first part is the executable; the remainder is passed as arguments. Windows resolves the target through ShellExecute. No automatic elevation is requested.");
@@ -903,7 +903,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             MessageBox.Show(this,
-                $"Windows could not open '{entry.Name}'.\\n\\nCommand: {entry.Command}\\n\\n{ex.Message}",
+                $"Windows could not open '{entry.Name}'.\n\nCommand: {entry.Command}\n\n{ex.Message}",
                 "Controlix – Launch failed", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
