@@ -9,7 +9,8 @@ public sealed record TweakDefinition(
     object EnabledValue,
     object DisabledValue,
     string ValueKind,
-    string RestartNote);
+    string RestartNote,
+    string RegistryRoot = "HKCU");
 
 public sealed record TweakSnapshot(
     bool Existed,
