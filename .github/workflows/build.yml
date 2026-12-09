@@ -22,6 +22,10 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - name: Generate application icon from Controlix mascot
+        shell: pwsh
+        run: ./scripts/Create-AppIcon.ps1
+
       - name: Restore
         run: dotnet restore Controlix.sln
 
