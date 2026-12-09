@@ -360,7 +360,7 @@ public partial class MainWindow : Window
             };
             var registry = new TextBlock
             {
-                Text = $"HKCU\\{tweak.RegistryPath}\\{tweak.ValueName}  •  {stateText}",
+                Text = $"{tweak.RegistryRoot}\\{tweak.RegistryPath}\\{tweak.ValueName}  •  {stateText}",
                 FontSize = 10,
                 Foreground = Muted,
                 TextWrapping = TextWrapping.Wrap,
@@ -391,6 +391,15 @@ public partial class MainWindow : Window
                 }
             };
 
+            var reveal = new Button
+            {
+                Content = "Reveal call",
+                Padding = new Thickness(10, 5, 10, 5),
+                Margin = new Thickness(8, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            reveal.Click += (_, _) => ShowTweakRevealCall(tweak);
+
             var restore = new Button
             {
                 Content = "Restore original",
@@ -417,7 +426,7 @@ public partial class MainWindow : Window
             {
                 Orientation = Orientation.Horizontal,
                 VerticalAlignment = VerticalAlignment.Center,
-                Children = { toggle, restore }
+                Children = { toggle, reveal, restore }
             };
             var content = new StackPanel
             {
@@ -443,6 +452,98 @@ public partial class MainWindow : Window
             };
             TweakItems.Children.Add(card);
         }
+    }
+
+    private void ShowTweakRevealCall(TweakDefinition tweak)
+    {
+        var hiveName = tweak.RegistryRoot == "HKLM" ? "HKEY_LOCAL_MACHINE" : "HKEY_CURRENT_USER";
+        var registryPath = $@"Computer\{hiveName}\{tweak.RegistryPath}";
+        var lastKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Applets\Regedit";
+        var invocation =
+            "using Microsoft.Win32;\n" +
+            "using System.Diagnostics;\n\n" +
+            "using (var key = Registry.CurrentUser.CreateSubKey(" +
+            System.Text.Json.JsonSerializer.Serialize(lastKeyPath) +
+            "))\n{\n    key.SetValue(\"LastKey\", " +
+            System.Text.Json.JsonSerializer.Serialize(registryPath) +
+            ");\n}\n\n" +
+            "Process.Start(new ProcessStartInfo(\"regedit.exe\") { UseShellExecute = true });";
+
+        var revealText =
+            $"SETTING: {tweak.Name}\n" +
+            $"REGISTRY VALUE: {tweak.RegistryRoot}\\{tweak.RegistryPath}\\{tweak.ValueName}\n" +
+            $"REGISTRY EDITOR LOCATION: {registryPath}\n\n" +
+            "ACTUAL CONTROLIX INVOCATION (C#):\n" +
+            invocation;
+
+        var dialog = new Window
+        {
+            Title = $"Reveal call — {tweak.Name}",
+            Owner = this,
+            Width = 700,
+            Height = 460,
+            MinWidth = 540,
+            MinHeight = 340,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = new SolidColorBrush(Color.FromRgb(244, 246, 250)),
+            ResizeMode = ResizeMode.CanResize
+        };
+        dialog.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape) return;
+            e.Handled = true;
+            dialog.Close();
+        };
+
+        var layout = new Grid { Margin = new Thickness(16) };
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var heading = new TextBlock
+        {
+            Text = "Open this exact registry location in Registry Editor",
+            FontSize = 17,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = TextDark,
+            Margin = new Thickness(0, 0, 0, 12)
+        };
+        Grid.SetRow(heading, 0);
+        layout.Children.Add(heading);
+
+        var details = new TextBox
+        {
+            Text = revealText,
+            IsReadOnly = true,
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            FontFamily = new FontFamily("Consolas"),
+            FontSize = 12,
+            Padding = new Thickness(10),
+            Background = Brushes.White,
+            BorderBrush = new SolidColorBrush(Color.FromRgb(203, 213, 225))
+        };
+        Grid.SetRow(details, 1);
+        layout.Children.Add(details);
+
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 12, 0, 0)
+        };
+        var copyButton = new Button { Content = "Copy text", MinWidth = 100, Margin = new Thickness(0, 0, 8, 0) };
+        copyButton.Click += (_, _) => { Clipboard.SetText(revealText); copyButton.Content = "Copied"; };
+        var closeButton = new Button { Content = "Close", MinWidth = 80 };
+        closeButton.Click += (_, _) => dialog.Close();
+        buttons.Children.Add(copyButton);
+        buttons.Children.Add(closeButton);
+        Grid.SetRow(buttons, 2);
+        layout.Children.Add(buttons);
+
+        dialog.Content = layout;
+        dialog.ShowDialog();
     }
 
     private void LoadSidebarMascot()
