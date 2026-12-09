@@ -475,6 +475,11 @@ public partial class MainWindow : Window
         {
             if (_dragSourceTile is not null)
                 _dragSourceTile.Opacity = 1.0;
+
+            // DragOver can visit several tiles. Clear every target, not only
+            // the tile that ultimately received Drop, so no drop visuals remain.
+            ClearAllDropIndicators();
+
             if (_favoriteTileAdorner is not null && _favoriteAdornerLayer is not null)
                 _favoriteAdornerLayer.Remove(_favoriteTileAdorner);
             _favoriteTileAdorner = null;
@@ -530,6 +535,12 @@ public partial class MainWindow : Window
         }
 
         tile.Background = Brushes.Transparent;
+    }
+
+    private void ClearAllDropIndicators()
+    {
+        foreach (var tile in _favoriteTiles.OfType<Grid>())
+            ClearDropIndicator(tile);
     }
 
     private void FavoriteTile_Drop(object sender, DragEventArgs e)
