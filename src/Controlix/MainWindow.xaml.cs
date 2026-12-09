@@ -81,7 +81,7 @@ public partial class MainWindow : Window
 
         var tweakGlyph = new TextBlock
         {
-            Text = "\\uE713",
+            Text = "\uE713",
             FontFamily = new FontFamily("Segoe MDL2 Assets"),
             FontSize = 16,
             Width = 25,
