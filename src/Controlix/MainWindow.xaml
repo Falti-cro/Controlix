@@ -82,6 +82,11 @@
                             <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                     </ItemsControl>
+                    <StackPanel x:Name="TweakPanel" Visibility="Collapsed">
+                        <TextBlock Text="Changes are limited to the current Windows user. Original values are backed up before the first change."
+                                   Foreground="#64748B" TextWrapping="Wrap" Margin="0,0,0,14"/>
+                        <StackPanel x:Name="TweakItems"/>
+                    </StackPanel>
                 </StackPanel>
             </ScrollViewer>
 
