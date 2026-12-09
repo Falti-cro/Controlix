@@ -49,7 +49,7 @@ public sealed class TweakService
         using var key = GetRoot(tweak.RegistryRoot).OpenSubKey(tweak.RegistryPath, false);
         var value = key?.GetValue(tweak.ValueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
         if (value is null)
-            return null;
+            return tweak.ValueKind == "Binary" ? false : null;
 
         if (tweak.ValueKind == "Binary")
         {
