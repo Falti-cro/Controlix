@@ -461,7 +461,7 @@ public partial class MainWindow : Window
 
         var revealText =
             $"SETTING: {tweak.Name}\n" +
-            $"REGISTRY VALUE: {tweak.RegistryRoot}\{tweak.RegistryPath}\{tweak.ValueName}\n\n" +
+            $"REGISTRY VALUE: {tweak.RegistryRoot}\\{tweak.RegistryPath}\\{tweak.ValueName}\n" +
             "WIN-R\n" +
             "regedit.exe\n\n" +
             "REGISTRY EDITOR LOCATION\n" +
