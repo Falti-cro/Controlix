@@ -369,10 +369,11 @@ public partial class MainWindow : Window
 
             var toggle = new CheckBox
             {
-                Content = state == true ? "Enabled" : "Disabled",
-                IsChecked = state == true,
+                Content = stateText,
+                IsChecked = state,
+                IsThreeState = true,
                 VerticalAlignment = VerticalAlignment.Center,
-                MinWidth = 94,
+                MinWidth = 112,
                 FontWeight = FontWeights.SemiBold
             };
             toggle.Click += (_, _) =>
