@@ -744,6 +744,8 @@ public partial class MainWindow : Window
                         allComplete = false;
                 }
 
+                UpdateAnimatedTileHover();
+
                 if (!allComplete)
                     return;
 
@@ -759,10 +761,47 @@ public partial class MainWindow : Window
                     item.Tile.RenderTransform = Transform.Identity;
                 }
                 _activeFavoriteTransforms.Clear();
+                UpdateAnimatedTileHover();
             };
 
             timer.Start();
         }));
+    }
+
+    private void UpdateAnimatedTileHover()
+    {
+        var pointer = Mouse.GetPosition(FavoritesList);
+
+        foreach (var tile in _favoriteTiles.OfType<Grid>())
+        {
+            var launch = tile.Children.OfType<Button>().FirstOrDefault();
+            if (launch is null)
+                continue;
+
+            Rect bounds;
+            try
+            {
+                bounds = tile.TransformToAncestor(FavoritesList)
+                    .TransformBounds(new Rect(new Point(0, 0), tile.RenderSize));
+            }
+            catch (InvalidOperationException)
+            {
+                launch.ClearValue(Control.BackgroundProperty);
+                launch.ClearValue(Control.BorderBrushProperty);
+                continue;
+            }
+
+            if (bounds.Contains(pointer))
+            {
+                launch.Background = new SolidColorBrush(Color.FromRgb(191, 219, 254));
+                launch.BorderBrush = new SolidColorBrush(Color.FromRgb(37, 99, 235));
+            }
+            else
+            {
+                launch.ClearValue(Control.BackgroundProperty);
+                launch.ClearValue(Control.BorderBrushProperty);
+            }
+        }
     }
 
     private void ToggleFavorite(SettingEntry entry)
@@ -815,10 +854,7 @@ public partial class MainWindow : Window
             $"TYPE: {entry.Kind}\n" +
             $"CATALOG COMMAND: {command}\n\n" +
             "ACTUAL CONTROLIX INVOCATION (C#):\n" +
-            invocation + "\n\n" +
-            (isShellTarget
-                ? "The complete URI or shell target is passed to Windows ShellExecute."
-                : "Controlix splits the command at the first space: the first part is the executable; the remainder is passed as arguments. Windows resolves the target through ShellExecute. No automatic elevation is requested.");
+            invocation;
 
         var dialog = new Window
         {
@@ -854,9 +890,9 @@ public partial class MainWindow : Window
             Text = revealText,
             IsReadOnly = true,
             AcceptsReturn = true,
-            TextWrapping = TextWrapping.NoWrap,
+            TextWrapping = TextWrapping.Wrap,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             FontFamily = new FontFamily("Consolas"),
             FontSize = 12,
             Padding = new Thickness(10),
