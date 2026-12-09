@@ -7,7 +7,7 @@ public static class TweakCatalog
     private const string ExplorerAdvanced = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
 
     // These initial entries use documented Explorer values or Microsoft-documented
-    // per-user personalization values. All changes are limited to HKCU.
+    // per-user personalization values. The Caps Lock remap is a machine-wide HKLM setting.
     public static IReadOnlyList<TweakDefinition> All { get; } =
     [
         new("show-file-extensions", "Show file extensions",
